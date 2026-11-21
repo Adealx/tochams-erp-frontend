@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import Link from "next/link";
 import Image from "next/image";
@@ -10,6 +10,7 @@ import {
 
 import {
   LayoutDashboard,
+  Bot,
   Users,
   ShoppingCart,
   FileText,
@@ -135,6 +136,17 @@ const navigationGroups: NavigationGroup[] = [
         href: "/dashboard",
         icon: LayoutDashboard,
         permission: "dashboard",
+      },
+    ],
+  },
+  {
+    title: "AI & Intelligence",
+    items: [
+      {
+        label: "AI Assistant",
+        href: "/dashboard/ai-assistant",
+        icon: Bot,
+        permission: "ai-assistant",
       },
     ],
   },

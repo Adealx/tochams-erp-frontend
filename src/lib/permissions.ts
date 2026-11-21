@@ -1,4 +1,3 @@
-
 export const permissions: Record<string, string[]> = {
   admin: ["*"],
 
@@ -19,6 +18,7 @@ export const permissions: Record<string, string[]> = {
     "attendance",
     "settings",
     "warehouse",
+    "ai-assistant",
   ],
 
   sales_head: [
@@ -27,6 +27,7 @@ export const permissions: Record<string, string[]> = {
     "orders",
     "invoices",
     "attendance",
+    "ai-assistant",
   ],
 
   sales: [
@@ -34,6 +35,7 @@ export const permissions: Record<string, string[]> = {
     "customers",
     "orders",
     "attendance",
+    "ai-assistant",
   ],
 
   accountant: [
@@ -57,6 +59,7 @@ export const permissions: Record<string, string[]> = {
     "procurement",
     "vendors",
     "attendance",
+    "ai-assistant",
   ],
 
   warehouse: [
