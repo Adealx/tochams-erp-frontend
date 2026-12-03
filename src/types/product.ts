@@ -1,3 +1,4 @@
+
 export interface Category {
   id: number;
   name: string;
@@ -36,6 +37,7 @@ export interface Product {
   cost_price: number;
   wholesale_price: number;
   retail_price: number;
+  colgate_staff_price: number | null;
 
   stock_quantity: number;
   reorder_level: number;

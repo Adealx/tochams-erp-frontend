@@ -11,8 +11,11 @@ interface SalesOrderItem {
   product: number;
   product_name?: string;
   quantity: number;
-  price_type?: "Retail" | "Wholesale";
+  price_type?: "Retail" | "Wholesale" | "Colgate Staff" | "Custom";
+  pricing_method?: "Standard" | "Custom" | "Discount";
+  original_price?: number | string;
   retail_price: number | string;
+  discount_reason?: string;
   line_total?: number | string;
 }
 
@@ -29,6 +32,13 @@ interface SalesOrder {
   items: SalesOrderItem[];
   created_at: string;
   updated_at?: string;
+  sales_head_approved_by?: number | null;
+  sales_head_approved_at?: string | null;
+  manager_approved_by?: number | null;
+  manager_approved_at?: string | null;
+  rejected_by?: number | null;
+  rejected_at?: string | null;
+  rejection_reason?: string;
 }
 
 interface Customer {
@@ -47,13 +57,17 @@ interface Product {
   reorder_level?: number;
   retail_price: string | number;
   wholesale_price: string | number;
+  colgate_staff_price?: string | number | null;
 }
 
 interface OrderItemForm {
   product: number | "";
   quantity: number;
   retail_price: number;
-  price_type: "Retail" | "Wholesale";
+  price_type: "Retail" | "Wholesale" | "Colgate Staff" | "Custom";
+  pricing_method: "Standard" | "Custom" | "Discount";
+  original_price: number;
+  discount_reason: string;
 }
 
 const createEmptyItem = (): OrderItemForm => ({
@@ -61,7 +75,50 @@ const createEmptyItem = (): OrderItemForm => ({
   quantity: 1,
   retail_price: 0,
   price_type: "Retail",
+  pricing_method: "Standard",
+  original_price: 0,
+  discount_reason: "",
 });
+
+/**
+ * Combine duplicate product lines only when every pricing detail matches.
+ * Different price types, selling prices, catalogue prices, methods or reasons
+ * remain separate lines. This is applied only when validating/submitting; it
+ * does not rewrite historical orders returned by the API.
+ */
+const consolidateOrderItems = (source: OrderItemForm[]): OrderItemForm[] => {
+  const grouped = new Map<string, OrderItemForm>();
+
+  for (const item of source) {
+    if (!item.product || Number(item.quantity) <= 0) continue;
+
+    const reason = (item.discount_reason || "").trim();
+    const key = JSON.stringify([
+      Number(item.product),
+      item.price_type,
+      item.pricing_method,
+      Number(item.retail_price).toFixed(2),
+      Number(item.original_price).toFixed(2),
+      reason.toLowerCase(),
+    ]);
+
+    const existing = grouped.get(key);
+    if (existing) {
+      existing.quantity += Number(item.quantity);
+    } else {
+      grouped.set(key, {
+        ...item,
+        product: Number(item.product),
+        quantity: Number(item.quantity),
+        retail_price: Number(item.retail_price),
+        original_price: Number(item.original_price),
+        discount_reason: reason,
+      });
+    }
+  }
+
+  return Array.from(grouped.values());
+};
 
 const formatNaira = (value: number | string) => {
   const amount = Number(value || 0);
@@ -327,59 +384,39 @@ export default function SalesOrdersPage() {
      PRODUCT / PRICE
   ===================================================== */
 
-  const handleProductChange = (
-    index: number,
-    productId: string
-  ) => {
-    const selectedProduct = products.find(
-      (product) =>
-        product.id === Number(productId)
-    );
+  
+  const getCataloguePrice = (product: Product, priceType: OrderItemForm["price_type"]) => {
+    if (priceType === "Wholesale") return Number(product.wholesale_price || 0);
+    if (priceType === "Colgate Staff") return Number(product.colgate_staff_price || 0);
+    return Number(product.retail_price || 0);
+  };
 
+  const handleProductChange = (index: number, productId: string) => {
+    const selectedProduct = products.find((product) => product.id === Number(productId));
     if (!selectedProduct) {
-      updateItem(index, {
-        product: "",
-        retail_price: 0,
-      });
-
+      updateItem(index, { product: "", retail_price: 0, original_price: 0, price_type: "Retail", pricing_method: "Standard", discount_reason: "" });
       return;
     }
-
-    const currentItem = items[index];
-
-    const price =
-      currentItem.price_type === "Wholesale"
-        ? Number(selectedProduct.wholesale_price)
-        : Number(selectedProduct.retail_price);
-
-    updateItem(index, {
-      product: selectedProduct.id,
-      retail_price: price,
-    });
+    const priceType = items[index].price_type === "Custom" ? "Retail" : items[index].price_type;
+    const originalPrice = getCataloguePrice(selectedProduct, priceType);
+    updateItem(index, { product: selectedProduct.id, price_type: priceType, original_price: originalPrice, retail_price: originalPrice, pricing_method: "Standard", discount_reason: "" });
   };
 
-  const handlePriceTypeChange = (
-    index: number,
-    priceType: "Retail" | "Wholesale"
-  ) => {
+  const handlePriceTypeChange = (index: number, priceType: OrderItemForm["price_type"]) => {
     const item = items[index];
-
-    const selectedProduct = products.find(
-      (product) =>
-        product.id === Number(item.product)
-    );
-
-    const price = selectedProduct
-      ? priceType === "Wholesale"
-        ? Number(selectedProduct.wholesale_price)
-        : Number(selectedProduct.retail_price)
-      : 0;
-
-    updateItem(index, {
-      price_type: priceType,
-      retail_price: price,
-    });
+    const selectedProduct = products.find((product) => product.id === Number(item.product));
+    if (priceType === "Custom") {
+      updateItem(index, { price_type: "Custom", pricing_method: "Custom", original_price: item.original_price || (selectedProduct ? Number(selectedProduct.retail_price) : 0), retail_price: item.retail_price || 0, discount_reason: "" });
+      return;
+    }
+    const originalPrice = selectedProduct ? getCataloguePrice(selectedProduct, priceType) : 0;
+    updateItem(index, { price_type: priceType, pricing_method: "Standard", original_price: originalPrice, retail_price: originalPrice, discount_reason: "" });
   };
+
+  const handleSellingPriceChange = (index: number, value: string) => {
+    updateItem(index, { retail_price: value === "" ? 0 : Number(value) });
+  };
+
 
   /* =====================================================
      TOTALS
@@ -402,6 +439,25 @@ export default function SalesOrdersPage() {
       0
     );
   }, [items]);
+
+
+  const totalDiscount = useMemo(() => {
+    return items.reduce((total, item) => {
+      if (item.pricing_method !== "Discount") {
+        return total;
+      }
+
+      const discountPerUnit = Math.max(
+        Number(item.original_price) -
+          Number(item.retail_price),
+        0
+      );
+
+      return total +
+        discountPerUnit * Number(item.quantity || 0);
+    }, 0);
+  }, [items]);
+
 
   /* =====================================================
      VALIDATION
@@ -441,11 +497,9 @@ export default function SalesOrdersPage() {
   };
 
   const validateItems = () => {
-    const validItems = items.filter(
-      (item) =>
-        item.product &&
-        Number(item.quantity) > 0
-    );
+    // Validate the consolidated quantities so duplicate lines cannot bypass
+    // the available-stock check.
+    const validItems = consolidateOrderItems(items);
 
     if (!validItems.length) {
       toast.error("Add at least one product.");
@@ -473,8 +527,38 @@ export default function SalesOrdersPage() {
         toast.error(
           `${product.name}: only ${product.stock_quantity} units available.`
         );
-
         return false;
+      }
+
+      const sellingPrice = Number(item.retail_price);
+      const originalPrice = Number(item.original_price);
+
+      if (!Number.isFinite(sellingPrice) || sellingPrice <= 0) {
+        toast.error(`${product.name}: enter a valid selling price.`);
+        return false;
+      }
+
+      if (item.pricing_method === "Standard" && sellingPrice !== originalPrice) {
+        toast.error(`${product.name}: standard pricing must use the selected catalogue price.`);
+        return false;
+      }
+
+      if (item.price_type === "Colgate Staff" && (!product.colgate_staff_price || Number(product.colgate_staff_price) <= 0)) {
+        toast.error(`${product.name}: Colgate Staff price has not been configured.`);
+        return false;
+      }
+
+      if (item.price_type === "Custom" && !item.discount_reason.trim()) {
+        toast.error(`${product.name}: a reason is required for custom pricing.`);
+        return false;
+      }
+
+      // Preserve validation for historical Discount orders while editing them.
+      if (item.pricing_method === "Discount") {
+        if (sellingPrice >= originalPrice || !item.discount_reason.trim()) {
+          toast.error(`${product.name}: historical discount orders require a lower price and a reason.`);
+          return false;
+        }
       }
     }
 
@@ -493,11 +577,7 @@ export default function SalesOrdersPage() {
     if (!validateCustomer()) return;
     if (!validateItems()) return;
 
-    const validItems = items.filter(
-      (item) =>
-        item.product &&
-        Number(item.quantity) > 0
-    );
+    const validItems = consolidateOrderItems(items);
 
     setSaving(true);
 
@@ -511,6 +591,11 @@ export default function SalesOrdersPage() {
           quantity: Number(item.quantity),
           retail_price: Number(item.retail_price),
           price_type: item.price_type,
+          pricing_method: item.pricing_method,
+          discount_reason:
+            item.price_type === "Custom" || item.pricing_method === "Custom" || item.pricing_method === "Discount"
+              ? item.discount_reason.trim()
+              : "",
         })),
       });
 
@@ -562,15 +647,25 @@ export default function SalesOrdersPage() {
     });
 
     setItems(
-      order.items.map((item) => ({
-        product: item.product,
-        quantity: item.quantity,
-        retail_price: Number(
-          item.retail_price
-        ),
-        price_type:
-          item.price_type || "Retail",
-      }))
+      order.items.map((item) => {
+        const product = products.find(
+          (productItem) => productItem.id === item.product
+        );
+        const priceType = item.price_type || "Retail";
+        const cataloguePrice = product && ["Retail", "Wholesale", "Colgate Staff"].includes(priceType)
+          ? getCataloguePrice(product, priceType as OrderItemForm["price_type"])
+          : Number(item.original_price ?? item.retail_price);
+
+        return {
+          product: item.product,
+          quantity: item.quantity,
+          retail_price: Number(item.retail_price),
+          price_type: priceType,
+          pricing_method: item.pricing_method || "Standard",
+          original_price: Number(item.original_price ?? cataloguePrice),
+          discount_reason: item.discount_reason || "",
+        };
+      })
     );
 
     scrollToCreateForm();
@@ -628,11 +723,7 @@ export default function SalesOrdersPage() {
 
     if (!validateItems()) return;
 
-    const validItems = items.filter(
-      (item) =>
-        item.product &&
-        Number(item.quantity) > 0
-    );
+    const validItems = consolidateOrderItems(items);
 
     setSaving(true);
 
@@ -646,10 +737,13 @@ export default function SalesOrdersPage() {
           items: validItems.map((item) => ({
             product: Number(item.product),
             quantity: Number(item.quantity),
-            retail_price: Number(
-              item.retail_price
-            ),
+            retail_price: Number(item.retail_price),
             price_type: item.price_type,
+            pricing_method: item.pricing_method,
+            discount_reason:
+              item.price_type === "Custom" || item.pricing_method === "Custom" || item.pricing_method === "Discount"
+                ? item.discount_reason.trim()
+                : "",
           })),
         }
       );
@@ -794,6 +888,53 @@ export default function SalesOrdersPage() {
           "Approval failed."
         )
       );
+    }
+  };
+
+  /* =====================================================
+     REJECTION
+  ===================================================== */
+
+  const rejectOrder = async (order: SalesOrder) => {
+    if (!user) {
+      toast.error("User information is not available.");
+      return;
+    }
+
+    const role = user.role;
+    const allowed =
+      (role === "sales_head" && order.status === "Pending") ||
+      (role === "manager" && order.status === "Sales Head Approved") ||
+      (role === "admin" &&
+        ["Pending", "Sales Head Approved"].includes(order.status));
+
+    if (!allowed) {
+      toast.error("You are not authorized to reject this order at this stage.");
+      return;
+    }
+
+    const reason = window.prompt(
+      `Enter the reason for rejecting ${order.order_number || `Order #${order.id}`}:`
+    );
+    if (reason === null) return;
+    if (!reason.trim()) {
+      toast.error("A rejection reason is required.");
+      return;
+    }
+
+    if (!window.confirm(
+      `Reject ${order.order_number || `Order #${order.id}`}? Active stock reservations will be released.`
+    )) return;
+
+    try {
+      await api.post(`/orders/${order.id}/reject/`, {
+        reason: reason.trim(),
+      });
+      toast.success("Sales order rejected successfully.");
+      await Promise.all([loadOrders(), loadProducts()]);
+    } catch (error: any) {
+      console.error("Rejection Error:", error);
+      toast.error(getErrorMessage(error, "Failed to reject sales order."));
     }
   };
 
@@ -1354,6 +1495,12 @@ export default function SalesOrdersPage() {
                       Number(item.quantity) *
                       Number(item.retail_price);
 
+                    const discountPerUnit = Math.max(
+                      Number(item.original_price) -
+                        Number(item.retail_price),
+                      0
+                    );
+
                     return (
                       <div
                         key={index}
@@ -1403,7 +1550,7 @@ export default function SalesOrdersPage() {
 
                         <div className="grid gap-4 md:grid-cols-12">
 
-                          <div className="md:col-span-5">
+                          <div className="md:col-span-4">
                             <label className="mb-2 block text-xs font-medium text-slate-600">
                               Product
                             </label>
@@ -1438,35 +1585,22 @@ export default function SalesOrdersPage() {
                           </div>
 
                           <div className="md:col-span-3">
-                            <label className="mb-2 block text-xs font-medium text-slate-600">
-                              Price Type
-                            </label>
-
+                            <label className="mb-2 block text-xs font-medium text-slate-600">Price Type</label>
                             <select
-                              value={
-                                item.price_type
-                              }
-                              onChange={(event) =>
-                                handlePriceTypeChange(
-                                  index,
-                                  event.target.value as
-                                    | "Retail"
-                                    | "Wholesale"
-                                )
-                              }
-                              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                              value={item.price_type}
+                              onChange={(event) => handlePriceTypeChange(index, event.target.value as OrderItemForm["price_type"])}
+                              disabled={!selectedProduct}
+                              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 disabled:bg-slate-100"
                             >
-                              <option value="Retail">
-                                Retail
-                              </option>
-
-                              <option value="Wholesale">
-                                Wholesale
-                              </option>
+                              <option value="Retail">Retail</option>
+                              <option value="Wholesale">Wholesale</option>
+                              <option value="Colgate Staff" disabled={!selectedProduct?.colgate_staff_price || Number(selectedProduct?.colgate_staff_price) <= 0}>Colgate Staff</option>
+                              <option value="Custom">Custom</option>
                             </select>
                           </div>
 
-                          <div className="md:col-span-2">
+
+                          <div className="md:col-span-1">
                             <label className="mb-2 block text-xs font-medium text-slate-600">
                               Quantity
                             </label>
@@ -1497,6 +1631,25 @@ export default function SalesOrdersPage() {
 
                           <div className="md:col-span-2">
                             <label className="mb-2 block text-xs font-medium text-slate-600">
+                              Selling Price (₦)
+                            </label>
+                            <input
+                              type="number"
+                              min="0.01"
+                              step="0.01"
+                              value={item.retail_price}
+                              disabled={
+                                !selectedProduct ||
+                                (item.pricing_method === "Standard" && item.price_type !== "Custom")
+                              }
+                              onChange={(event) => handleSellingPriceChange(index, event.target.value)}
+                              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 disabled:bg-slate-100 disabled:text-slate-500"
+                              required
+                            />
+                          </div>
+
+                          <div className="md:col-span-1">
+                            <label className="mb-2 block text-xs font-medium text-slate-600">
                               Line Total
                             </label>
 
@@ -1508,6 +1661,26 @@ export default function SalesOrdersPage() {
                           </div>
 
                         </div>
+
+                        {(item.price_type === "Custom" || item.pricing_method === "Custom" || item.pricing_method === "Discount") && (
+                          <div className="mt-4">
+                            <label className="mb-2 block text-xs font-medium text-slate-600">
+                              {item.pricing_method === "Discount" ? "Historical Discount Reason" : "Custom Price Reason"} <span className="text-red-500">*</span>
+                            </label>
+                            <textarea
+                              value={item.discount_reason}
+                              onChange={(event) =>
+                                updateItem(index, {
+                                  discount_reason: event.target.value,
+                                })
+                              }
+                              rows={2}
+                              placeholder="Explain why this selling price is being offered..."
+                              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                              required
+                            />
+                          </div>
+                        )}
 
                         {selectedProduct && (
                           <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 border-t border-slate-200 pt-4 text-xs">
@@ -1529,6 +1702,25 @@ export default function SalesOrdersPage() {
                                 )}
                               </strong>
                             </span>
+                            <span className="text-slate-500">
+                              Colgate Staff:{" "}
+                              <strong className="text-slate-700">
+                                {selectedProduct.colgate_staff_price ? formatNaira(selectedProduct.colgate_staff_price) : "Not set"}
+                              </strong>
+                            </span>
+
+                            <span className="text-slate-500">
+                              Catalogue Price:{" "}
+                              <strong className="text-slate-700">
+                                {formatNaira(item.original_price)}
+                              </strong>
+                            </span>
+
+                            {item.pricing_method === "Discount" && (
+                              <span className="font-semibold text-emerald-700">
+                                Discount per unit: {formatNaira(discountPerUnit)}
+                              </span>
+                            )}
 
                             <span
                               className={
@@ -1611,10 +1803,13 @@ export default function SalesOrdersPage() {
                     </p>
 
                     <p className="text-2xl font-bold">
-                      {formatNaira(
-                        grandTotal
-                      )}
+                      {formatNaira(grandTotal)}
                     </p>
+                    {totalDiscount > 0 && (
+                      <p className="mt-1 text-xs font-medium text-emerald-300">
+                        Total discount: {formatNaira(totalDiscount)}
+                      </p>
+                    )}
                   </div>
 
                 </div>
@@ -1865,6 +2060,14 @@ export default function SalesOrdersPage() {
                         order.status ===
                         "Pending";
 
+                      const canReject =
+                        (user?.role === "sales_head" &&
+                          order.status === "Pending") ||
+                        (user?.role === "manager" &&
+                          order.status === "Sales Head Approved") ||
+                        (user?.role === "admin" &&
+                          ["Pending", "Sales Head Approved"].includes(order.status));
+
                       const isExpanded =
                         expandedOrders.has(
                           order.id
@@ -1965,14 +2168,19 @@ export default function SalesOrdersPage() {
                                             }
                                           </p>
 
-                                          <p className="mt-0.5 text-xs text-slate-400">
-                                            {item.price_type ||
-                                              "Retail"}{" "}
-                                            ·{" "}
-                                            {formatNaira(
-                                              item.retail_price
-                                            )}
+                                          <p className="mt-0.5 text-xs text-slate-500">
+                                            {item.price_type || "Retail"} · {item.pricing_method || "Standard"} · Selling: {formatNaira(item.retail_price)}
                                           </p>
+                                          {item.original_price !== undefined && (
+                                            <p className="mt-0.5 text-xs text-slate-400">
+                                              Catalogue: {formatNaira(item.original_price)}
+                                            </p>
+                                          )}
+                                          {(item.pricing_method === "Discount" || item.price_type === "Custom") && item.discount_reason && (
+                                            <p className="mt-1 text-xs text-emerald-700">
+                                              Reason: {item.discount_reason}
+                                            </p>
+                                          )}
 
                                         </div>
 
@@ -1987,6 +2195,47 @@ export default function SalesOrdersPage() {
                                     )
                                   )}
 
+                                </div>
+
+                                <div className="mt-3 border-t border-slate-200 pt-3">
+                                  <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                    Approval History
+                                  </p>
+                                  <div className="space-y-1 text-xs text-slate-600">
+                                    {order.sales_head_approved_at ? (
+                                      <p>
+                                        Sales Head approved: {formatDate(order.sales_head_approved_at)}
+                                        {order.sales_head_approved_by ? ` · User #${order.sales_head_approved_by}` : ""}
+                                      </p>
+                                    ) : (
+                                      <p>Sales Head approval: Pending</p>
+                                    )}
+                                    {order.manager_approved_at ? (
+                                      <p>
+                                        Manager approved: {formatDate(order.manager_approved_at)}
+                                        {order.manager_approved_by ? ` · User #${order.manager_approved_by}` : ""}
+                                      </p>
+                                    ) : (
+                                      <p>Manager approval: Pending</p>
+                                    )}
+                                  </div>
+
+                                  {order.status === "Rejected" && (
+                                    <div className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3">
+                                      <p className="text-xs font-semibold text-red-700">
+                                        Rejection reason
+                                      </p>
+                                      <p className="mt-1 whitespace-pre-wrap text-xs text-red-700">
+                                        {order.rejection_reason || "No rejection reason was returned."}
+                                      </p>
+                                      {order.rejected_at && (
+                                        <p className="mt-1 text-xs text-red-500">
+                                          Rejected: {formatDate(order.rejected_at)}
+                                          {order.rejected_by ? ` · User #${order.rejected_by}` : ""}
+                                        </p>
+                                      )}
+                                    </div>
+                                  )}
                                 </div>
                               </div>
                             )}
@@ -2099,6 +2348,16 @@ export default function SalesOrdersPage() {
                                 </button>
                               )}
 
+                              {canReject && (
+                                <button
+                                  type="button"
+                                  onClick={() => rejectOrder(order)}
+                                  className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-100"
+                                >
+                                  Reject
+                                </button>
+                              )}
+
                               {canDelete && (
                                 <button
                                   type="button"
@@ -2117,6 +2376,7 @@ export default function SalesOrdersPage() {
                                 !canSalesHeadApprove &&
                                 !canManagerApprove &&
                                 !canInvoice &&
+                                !canReject &&
                                 !canDelete && (
                                   <span className="text-xs text-slate-400">
                                     No actions
