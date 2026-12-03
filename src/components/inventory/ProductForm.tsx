@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
@@ -21,30 +22,12 @@ interface ProductFormProps {
   submitText?: string;
 }
 
-interface ProductFormData {
-  sku: string;
-  name: string;
-  category: number;
-  brand: number;
-  unit: number;
-  supplier: string;
-  barcode: string;
-  description: string;
-  cost_price: number | "";
-  wholesale_price: number | "";
-  retail_price: number | "";
-  stock_quantity: number;
-  reorder_level: number;
-  status: "ACTIVE" | "INACTIVE";
-}
-
 export default function ProductForm({
   initialData = {},
   onSubmit,
   loading = false,
   submitText = "Save Product",
 }: ProductFormProps) {
-
   const [categories, setCategories] = useState<Category[]>([]);
   const [brands, setBrands] = useState<Brand[]>([]);
   const [units, setUnits] = useState<Unit[]>([]);
@@ -61,26 +44,15 @@ export default function ProductForm({
     cost_price: 0,
     wholesale_price: 0,
     retail_price: 0,
+    colgate_staff_price: null,
     stock_quantity: 0,
     reorder_level: 0,
     status: "ACTIVE",
   });
 
-  /*
-  ===========================
-  Load lookup tables
-  ===========================
-  */
-
   useEffect(() => {
     loadLookups();
   }, []);
-
-  /*
-  ===========================
-  Populate form when editing
-  ===========================
-  */
 
   useEffect(() => {
     setFormData({
@@ -92,13 +64,13 @@ export default function ProductForm({
       supplier: initialData.supplier ?? "",
       barcode: initialData.barcode ?? "",
       description: initialData.description ?? "",
-
       cost_price: Number(initialData.cost_price ?? 0),
-
       wholesale_price: Number(initialData.wholesale_price ?? 0),
-
       retail_price: Number(initialData.retail_price ?? 0),
-      
+      colgate_staff_price:
+        initialData.colgate_staff_price == null
+          ? null
+          : Number(initialData.colgate_staff_price),
       stock_quantity: Number(initialData.stock_quantity ?? 0),
       reorder_level: Number(initialData.reorder_level ?? 0),
       status:
@@ -108,23 +80,14 @@ export default function ProductForm({
     });
   }, [initialData]);
 
-  /*
-  ===========================
-  Load Categories / Brands / Units
-  ===========================
-  */
-
   const loadLookups = async () => {
     try {
-      const [
-        categoriesData,
-        brandsData,
-        unitsData,
-      ] = await Promise.all([
-        getCategories(),
-        getBrands(),
-        getUnits(),
-      ]);
+      const [categoriesData, brandsData, unitsData] =
+        await Promise.all([
+          getCategories(),
+          getBrands(),
+          getUnits(),
+        ]);
 
       setCategories(categoriesData);
       setBrands(brandsData);
@@ -134,20 +97,11 @@ export default function ProductForm({
     }
   };
 
-  /*
-  ===========================
-  Handle Inputs
-  ===========================
-  */
-
   const handleChange = (
     e: React.ChangeEvent<
-      HTMLInputElement |
-      HTMLSelectElement |
-      HTMLTextAreaElement
+      HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
     >
   ) => {
-
     const { name, value } = e.target;
 
     const numericFields = [
@@ -157,6 +111,7 @@ export default function ProductForm({
       "cost_price",
       "wholesale_price",
       "retail_price",
+      "colgate_staff_price",
       "stock_quantity",
       "reorder_level",
     ];
@@ -165,411 +120,271 @@ export default function ProductForm({
       ...prev,
       [name]: numericFields.includes(name)
         ? value === ""
-          ? ""
+          ? name === "colgate_staff_price" ? null : ""
           : Number(value)
         : value,
     }));
   };
 
-  /*
-  ===========================
-  Submit Form
-  ===========================
-  */
-
-  const submit = (
-    e: React.FormEvent<HTMLFormElement>
-  ) => {
-
+  const submit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
-    onSubmit(formData);
+    onSubmit({
+      ...formData,
+      colgate_staff_price:
+        formData.colgate_staff_price == null
+          ? null
+          : Number(formData.colgate_staff_price),
+    });
   };
 
+  const inputClass =
+    "w-full rounded-lg border border-slate-300 bg-white p-3 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100";
+
   return (
-  <form
-    onSubmit={submit}
-    className="erp-form space-y-6"
-  >
-    {/* ===========================================
-        PRODUCT INFORMATION
-    =========================================== */}
+    <form onSubmit={submit} className="erp-form space-y-6">
+      {/* PRODUCT INFORMATION */}
+      <div className="erp-form-section">
+        <h2 className="mb-6 border-b pb-3 text-xl font-semibold">
+          📦 Product Information
+        </h2>
 
-    <div className="erp-form-section">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+          <div>
+            <label className="mb-2 block text-sm font-medium">SKU</label>
+            <input
+              type="text"
+              name="sku"
+              value={formData.sku ?? ""}
+              onChange={handleChange}
+              className={inputClass}
+              required
+            />
+          </div>
 
-      <h2 className="text-xl font-semibold border-b pb-3 mb-6">
-        📦 Product Information
-      </h2>
+          <div>
+            <label className="mb-2 block text-sm font-medium">Product Name</label>
+            <input
+              type="text"
+              name="name"
+              value={formData.name ?? ""}
+              onChange={handleChange}
+              className={inputClass}
+              required
+            />
+          </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div>
+            <label className="mb-2 block text-sm font-medium">Barcode</label>
+            <input
+              type="text"
+              name="barcode"
+              value={formData.barcode ?? ""}
+              onChange={handleChange}
+              className={inputClass}
+            />
+          </div>
 
-        <div>
-          <label className="block text-sm font-medium mb-2">
-            SKU
-          </label>
-
-          <input
-            type="text"
-            name="sku"
-            value={formData.sku}
-            onChange={handleChange}
-            className="w-full border rounded-lg p-3"
-            required
-          />
+          <div className="md:col-span-2">
+            <label className="mb-2 block text-sm font-medium">Description</label>
+            <textarea
+              rows={4}
+              name="description"
+              value={formData.description ?? ""}
+              onChange={handleChange}
+              className={inputClass}
+            />
+          </div>
         </div>
-
-        <div>
-          <label className="block text-sm font-medium mb-2">
-            Product Name
-          </label>
-
-          <input
-            type="text"
-            name="name"
-            value={formData.name}
-            onChange={handleChange}
-            className="w-full border rounded-lg p-3"
-            required
-          />
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium mb-2">
-            Barcode
-          </label>
-
-          <input
-            type="text"
-            name="barcode"
-            value={formData.barcode}
-            onChange={handleChange}
-            className="w-full border rounded-lg p-3"
-          />
-        </div>
-
-        <div className="md:col-span-2">
-
-          <label className="block text-sm font-medium mb-2">
-            Description
-          </label>
-
-          <textarea
-            rows={4}
-            name="description"
-            value={formData.description}
-            onChange={handleChange}
-            className="w-full border rounded-lg p-3"
-          />
-
-        </div>
-
       </div>
 
-    </div>
+      {/* CLASSIFICATION */}
+      <div className="erp-form-section">
+        <h2 className="mb-6 border-b pb-3 text-xl font-semibold">
+          🏷 Classification
+        </h2>
 
-    {/* ===========================================
-        CLASSIFICATION
-    =========================================== */}
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+          <div>
+            <label className="mb-2 block text-sm font-medium">Category</label>
+            <select
+              name="category"
+              value={formData.category ?? 0}
+              onChange={handleChange}
+              className={inputClass}
+              required
+            >
+              <option value={0}>Select Category</option>
+              {categories.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                </option>
+              ))}
+            </select>
+          </div>
 
-    <div className="erp-form-section">
+          <div>
+            <label className="mb-2 block text-sm font-medium">Brand</label>
+            <select
+              name="brand"
+              value={formData.brand ?? 0}
+              onChange={handleChange}
+              className={inputClass}
+              required
+            >
+              <option value={0}>Select Brand</option>
+              {brands.map((brand) => (
+                <option key={brand.id} value={brand.id}>
+                  {brand.name}
+                </option>
+              ))}
+            </select>
+          </div>
 
-      <h2 className="text-xl font-semibold border-b pb-3 mb-6">
-        🏷 Classification
-      </h2>
+          <div>
+            <label className="mb-2 block text-sm font-medium">Unit</label>
+            <select
+              name="unit"
+              value={formData.unit ?? 0}
+              onChange={handleChange}
+              className={inputClass}
+              required
+            >
+              <option value={0}>Select Unit</option>
+              {units.map((unit) => (
+                <option key={unit.id} value={unit.id}>
+                  {unit.name}
+                </option>
+              ))}
+            </select>
+          </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-
-        {/* Category */}
-
-        <div>
-
-          <label className="block text-sm font-medium mb-2">
-            Category
-          </label>
-
-          <select
-            name="category"
-            value={formData.category}
-            onChange={handleChange}
-            className="w-full border rounded-lg p-3"
-            required
-          >
-
-            <option value={0}>
-              Select Category
-            </option>
-
-            {categories.map((category) => (
-
-              <option
-                key={category.id}
-                value={category.id}
-              >
-                {category.name}
-              </option>
-
-            ))}
-
-          </select>
-
+          <div>
+            <label className="mb-2 block text-sm font-medium">Supplier</label>
+            <input
+              type="text"
+              name="supplier"
+              value={formData.supplier ?? ""}
+              onChange={handleChange}
+              className={inputClass}
+              placeholder="Supplier Name"
+            />
+          </div>
         </div>
-
-        {/* Brand */}
-
-        <div>
-
-          <label className="block text-sm font-medium mb-2">
-            Brand
-          </label>
-
-          <select
-            name="brand"
-            value={formData.brand}
-            onChange={handleChange}
-            className="w-full border rounded-lg p-3"
-            required
-          >
-
-            <option value={0}>
-              Select Brand
-            </option>
-
-            {brands.map((brand) => (
-
-              <option
-                key={brand.id}
-                value={brand.id}
-              >
-                {brand.name}
-              </option>
-
-            ))}
-
-          </select>
-
-        </div>
-
-        {/* Unit */}
-
-        <div>
-
-          <label className="block text-sm font-medium mb-2">
-            Unit
-          </label>
-
-          <select
-            name="unit"
-            value={formData.unit}
-            onChange={handleChange}
-            className="w-full border rounded-lg p-3"
-            required
-          >
-
-            <option value={0}>
-              Select Unit
-            </option>
-
-            {units.map((unit) => (
-
-              <option
-                key={unit.id}
-                value={unit.id}
-              >
-                {unit.name}
-              </option>
-
-            ))}
-
-          </select>
-
-        </div>
-
-        {/* Supplier */}
-
-        <div>
-
-          <label className="block text-sm font-medium mb-2">
-            Supplier
-          </label>
-
-          <input
-            type="text"
-            name="supplier"
-            value={formData.supplier}
-            onChange={handleChange}
-            className="w-full border rounded-lg p-3"
-            placeholder="Supplier Name"
-          />
-
-        </div>
-
       </div>
 
-    </div>
+      {/* PRICING */}
+      <div className="erp-form-section">
+        <h2 className="mb-6 border-b pb-3 text-xl font-semibold">
+          💰 Product Pricing
+        </h2>
 
-          {/* ===========================================
-        PRICING
-    =========================================== */}
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-4">
+          {[
+            { name: "cost_price", label: "Cost Price" },
+            { name: "wholesale_price", label: "Wholesale Price" },
+            { name: "retail_price", label: "Retail Price" },
+            { name: "colgate_staff_price", label: "Colgate Staff Price" },
+          ].map((field) => (
+            <div key={field.name}>
+              <label className="mb-2 block text-sm font-medium">
+                {field.label}
+                {field.name === "colgate_staff_price" && (
+                  <span className="ml-1 text-xs font-normal text-slate-400">
+                    (Optional)
+                  </span>
+                )}
+              </label>
 
-    <div className="erp-form-section">
-
-      <h2 className="text-xl font-semibold border-b pb-3 mb-6">
-        💰 Pricing
-      </h2>
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-
-        <div>
-          <label className="block text-sm font-medium mb-2">
-            Cost Price
-          </label>
-
-          <input
-            type="number"
-            name="cost_price"
-            value={formData.cost_price}
-            onChange={handleChange}
-            className="w-full border rounded-lg p-3"
-            min={0}
-            step="0.01"
-            required
-          />
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-500">
+                  ₦
+                </span>
+                <input
+                  type="number"
+                  name={field.name}
+                  value={
+                    formData[field.name as keyof Product] == null
+                      ? ""
+                      : String(formData[field.name as keyof Product])
+                  }
+                  onChange={handleChange}
+                  className={`${inputClass} pl-8`}
+                  min={0}
+                  step="0.01"
+                  required={field.name !== "colgate_staff_price"}
+                />
+              </div>
+            </div>
+          ))}
         </div>
 
-        <div>
-          <label className="block text-sm font-medium mb-2">
-            Wholesale Price
-          </label>
-
-          <input
-            type="number"
-            name="wholesale_price"
-            value={formData.wholesale_price}
-            onChange={handleChange}
-            className="w-full border rounded-lg p-3"
-            min={0}
-            step="0.01"
-            required
-          />
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium mb-2">
-            Retail Price
-          </label>
-
-          <input
-            type="number"
-            name="retail_price"
-            value={formData.retail_price}
-            onChange={handleChange}
-            className="w-full border rounded-lg p-3"
-            min={0}
-            step="0.01"
-            required
-          />
-        </div>
-
+        <p className="mt-3 text-xs text-slate-500">
+          Colgate Staff Price is optional. Leave it blank if this product
+          does not have a separate staff price.
+        </p>
       </div>
 
-    </div>
+      {/* INVENTORY */}
+      <div className="erp-form-section">
+        <h2 className="mb-6 border-b pb-3 text-xl font-semibold">
+          📦 Inventory
+        </h2>
 
-    {/* ===========================================
-        INVENTORY
-    =========================================== */}
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+          <div>
+            <label className="mb-2 block text-sm font-medium">Opening Stock</label>
+            <input
+              type="number"
+              name="stock_quantity"
+              value={formData.stock_quantity ?? 0}
+              onChange={handleChange}
+              className={inputClass}
+              min={0}
+            />
+          </div>
 
-    <div className="erp-form-section">
+          <div>
+            <label className="mb-2 block text-sm font-medium">Reorder Level</label>
+            <input
+              type="number"
+              name="reorder_level"
+              value={formData.reorder_level ?? 0}
+              onChange={handleChange}
+              className={inputClass}
+              min={0}
+            />
+          </div>
 
-      <h2 className="text-xl font-semibold border-b pb-3 mb-6">
-        📦 Inventory
-      </h2>
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-
-        <div>
-
-          <label className="block text-sm font-medium mb-2">
-            Opening Stock
-          </label>
-
-          <input
-            type="number"
-            name="stock_quantity"
-            value={formData.stock_quantity}
-            onChange={handleChange}
-            className="w-full border rounded-lg p-3"
-            min={0}
-          />
-
+          <div>
+            <label className="mb-2 block text-sm font-medium">Status</label>
+            <select
+              name="status"
+              value={formData.status ?? "ACTIVE"}
+              onChange={handleChange}
+              className={inputClass}
+            >
+              <option value="ACTIVE">Active</option>
+              <option value="INACTIVE">Inactive</option>
+            </select>
+          </div>
         </div>
-
-        <div>
-
-          <label className="block text-sm font-medium mb-2">
-            Reorder Level
-          </label>
-
-          <input
-            type="number"
-            name="reorder_level"
-            value={formData.reorder_level}
-            onChange={handleChange}
-            className="w-full border rounded-lg p-3"
-            min={0}
-          />
-
-        </div>
-
-        <div>
-
-          <label className="block text-sm font-medium mb-2">
-            Status
-          </label>
-
-          <select
-            name="status"
-            value={formData.status}
-            onChange={handleChange}
-            className="w-full border rounded-lg p-3"
-          >
-
-            <option value="ACTIVE">
-              Active
-            </option>
-
-            <option value="INACTIVE">
-              Inactive
-            </option>
-
-          </select>
-
-        </div>
-
       </div>
 
-    </div>
-
-          {/* ===========================================
-        ACTION BUTTONS
-    =========================================== */}
-
-    <div className="flex justify-end gap-4 pt-2">
-
-      <button
-        type="submit"
-        disabled={loading}
-        className={`px-8 py-3 rounded-lg font-semibold text-white transition ${
-          loading
-            ? "bg-gray-400 cursor-not-allowed"
-            : "bg-indigo-600 hover:bg-indigo-700 shadow-[0_8px_18px_rgba(79,70,229,.22)]"
-        }`}
-      >
-        {loading ? "Saving..." : submitText}
-      </button>
-
-    </div>
-
-  </form>
-);
-
+      {/* ACTION */}
+      <div className="flex justify-end gap-4 pt-2">
+        <button
+          type="submit"
+          disabled={loading}
+          className={`rounded-lg px-8 py-3 font-semibold text-white transition ${
+            loading
+              ? "cursor-not-allowed bg-gray-400"
+              : "bg-indigo-600 shadow-sm hover:bg-indigo-700"
+          }`}
+        >
+          {loading ? "Saving..." : submitText}
+        </button>
+      </div>
+    </form>
+  );
 }
