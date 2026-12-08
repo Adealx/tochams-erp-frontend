@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
@@ -9,6 +10,8 @@ import {
   CreditCard,
   Landmark,
   ReceiptText,
+  CalendarDays,
+  Building2,
 } from "lucide-react";
 
 import AppShell from "@/components/layout/AppShell";
@@ -26,6 +29,61 @@ interface Invoice {
   status: string;
 }
 
+// Nigerian banks and digital banking institutions.
+// The list is editable and accountants can also type another bank.
+const NIGERIAN_BANKS = [
+  "Access Bank",
+  "Citibank Nigeria",
+  "Ecobank Nigeria",
+  "Fidelity Bank",
+  "FirstBank",
+  "FCMB",
+  "Globus Bank",
+  "GTBank",
+  "Jaiz Bank",
+  "Keystone Bank",
+  "Lotus Bank",
+  "Parallex Bank",
+  "Polaris Bank",
+  "PremiumTrust Bank",
+  "Providus Bank",
+  "Signature Bank",
+  "Stanbic IBTC Bank",
+  "Standard Chartered Bank",
+  "Sterling Bank",
+  "SunTrust Bank",
+  "TajBank",
+  "UBA",
+  "Union Bank",
+  "Unity Bank",
+  "Wema Bank",
+  "Zenith Bank",
+
+  // Merchant and specialist banks
+  "FSDH Merchant Bank",
+  "Rand Merchant Bank",
+  "Nova Merchant Bank",
+
+  // Digital banks and microfinance banking providers
+  "Carbon",
+  "FairMoney",
+  "Kuda Bank",
+  "Moniepoint Microfinance Bank",
+  "Opay",
+  "PalmPay",
+  "Sparkle",
+  "VFD Microfinance Bank",
+];
+
+function getLocalDate() {
+  const today = new Date();
+  const year = today.getFullYear();
+  const month = String(today.getMonth() + 1).padStart(2, "0");
+  const day = String(today.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+}
+
 export default function AddPaymentPage() {
   const router = useRouter();
 
@@ -37,6 +95,8 @@ export default function AddPaymentPage() {
     invoice: "",
     amount_paid: "",
     payment_method: "Bank Transfer",
+    payment_date: getLocalDate(),
+    receiving_bank: "",
   });
 
   // ============================================================
@@ -54,20 +114,13 @@ export default function AddPaymentPage() {
       const data = await getInvoices();
 
       const unpaidInvoices = data.filter(
-        (invoice: Invoice) =>
-          Number(invoice.balance_due) > 0
+        (invoice: Invoice) => Number(invoice.balance_due) > 0
       );
 
       setInvoices(unpaidInvoices);
     } catch (error) {
-      console.error(
-        "Failed to load invoices:",
-        error
-      );
-
-      toast.error(
-        "Unable to load outstanding invoices."
-      );
+      console.error("Failed to load invoices:", error);
+      toast.error("Unable to load outstanding invoices.");
     } finally {
       setLoadingInvoices(false);
     }
@@ -80,8 +133,7 @@ export default function AddPaymentPage() {
   const selectedInvoice = useMemo(
     () =>
       invoices.find(
-        (invoice) =>
-          invoice.id === Number(formData.invoice)
+        (invoice) => invoice.id === Number(formData.invoice)
       ),
     [invoices, formData.invoice]
   );
@@ -90,9 +142,7 @@ export default function AddPaymentPage() {
   // PAYMENT CALCULATIONS
   // ============================================================
 
-  const enteredAmount = Number(
-    formData.amount_paid || 0
-  );
+  const enteredAmount = Number(formData.amount_paid || 0);
 
   const outstandingBalance = selectedInvoice
     ? Number(selectedInvoice.balance_due)
@@ -103,10 +153,7 @@ export default function AddPaymentPage() {
     enteredAmount > outstandingBalance;
 
   const remainingBalance = selectedInvoice
-    ? Math.max(
-        outstandingBalance - enteredAmount,
-        0
-      )
+    ? Math.max(outstandingBalance - enteredAmount, 0)
     : 0;
 
   // ============================================================
@@ -118,10 +165,15 @@ export default function AddPaymentPage() {
       HTMLInputElement | HTMLSelectElement
     >
   ) => {
-    setFormData({
-      ...formData,
-      [event.target.name]: event.target.value,
-    });
+    const { name, value } = event.target;
+
+    setFormData((previous) => ({
+      ...previous,
+      [name]: value,
+      ...(name === "payment_method" && value !== "Bank Transfer"
+        ? { receiving_bank: "" }
+        : {}),
+    }));
   };
 
   // ============================================================
@@ -129,7 +181,7 @@ export default function AddPaymentPage() {
   // ============================================================
 
   const handleSubmit = async (
-    event: React.FormEvent
+    event: React.FormEvent<HTMLFormElement>
   ) => {
     event.preventDefault();
 
@@ -139,9 +191,7 @@ export default function AddPaymentPage() {
     }
 
     if (enteredAmount <= 0) {
-      toast.error(
-        "Payment amount must be greater than zero."
-      );
+      toast.error("Payment amount must be greater than zero.");
       return;
     }
 
@@ -152,6 +202,19 @@ export default function AddPaymentPage() {
       return;
     }
 
+    if (!formData.payment_date) {
+      toast.error("Please select the payment date.");
+      return;
+    }
+
+    if (
+      formData.payment_method === "Bank Transfer" &&
+      !formData.receiving_bank.trim()
+    ) {
+      toast.error("Please select or enter the receiving bank.");
+      return;
+    }
+
     try {
       setLoading(true);
 
@@ -159,6 +222,11 @@ export default function AddPaymentPage() {
         invoice: selectedInvoice.id,
         amount_paid: enteredAmount,
         payment_method: formData.payment_method,
+        payment_date: formData.payment_date,
+        receiving_bank:
+          formData.payment_method === "Bank Transfer"
+            ? formData.receiving_bank.trim()
+            : "",
       });
 
       toast.success(
@@ -169,14 +237,14 @@ export default function AddPaymentPage() {
 
       router.push("/payments");
     } catch (error: any) {
-      console.error(
-        "Failed to record payment:",
-        error
-      );
+      console.error("Failed to record payment:", error);
 
       const message =
         error.response?.data?.detail ||
         error.response?.data?.message ||
+        error.response?.data?.receiving_bank?.[0] ||
+        error.response?.data?.payment_date?.[0] ||
+        error.response?.data?.amount_paid?.[0] ||
         "Unable to record payment.";
 
       toast.error(message);
@@ -257,9 +325,7 @@ export default function AddPaymentPage() {
                 name="invoice"
                 value={formData.invoice}
                 onChange={handleChange}
-                disabled={
-                  loadingInvoices || loading
-                }
+                disabled={loadingInvoices || loading}
                 required
                 className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 transition focus:border-indigo-300 focus:ring-4 focus:ring-indigo-100 disabled:bg-slate-50"
               >
@@ -270,29 +336,21 @@ export default function AddPaymentPage() {
                 </option>
 
                 {invoices.map((invoice) => (
-                  <option
-                    key={invoice.id}
-                    value={invoice.id}
-                  >
+                  <option key={invoice.id} value={invoice.id}>
                     {invoice.invoice_number} —{" "}
                     {invoice.customer_name} — ₦
-                    {Number(
-                      invoice.balance_due
-                    ).toLocaleString()}
+                    {Number(invoice.balance_due).toLocaleString()}
                     {" due"}
                   </option>
                 ))}
               </select>
 
-              {!loadingInvoices &&
-                invoices.length === 0 && (
-                  <p className="mt-2 flex items-center gap-2 text-xs text-amber-600">
-                    <AlertCircle size={14} />
-
-                    There are no invoices with
-                    outstanding balances.
-                  </p>
-                )}
+              {!loadingInvoices && invoices.length === 0 && (
+                <p className="mt-2 flex items-center gap-2 text-xs text-amber-600">
+                  <AlertCircle size={14} />
+                  There are no invoices with outstanding balances.
+                </p>
+              )}
             </div>
 
             {/* =================================================
@@ -312,7 +370,6 @@ export default function AddPaymentPage() {
                     <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
                       Invoice
                     </p>
-
                     <p className="mt-1 font-semibold text-slate-800">
                       {selectedInvoice.invoice_number}
                     </p>
@@ -322,7 +379,6 @@ export default function AddPaymentPage() {
                     <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
                       Customer
                     </p>
-
                     <p className="mt-1 font-semibold text-slate-800">
                       {selectedInvoice.customer_name}
                     </p>
@@ -332,12 +388,9 @@ export default function AddPaymentPage() {
                     <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
                       Invoice Amount
                     </p>
-
                     <p className="mt-1 font-semibold text-slate-800">
                       ₦
-                      {Number(
-                        selectedInvoice.amount
-                      ).toLocaleString()}
+                      {Number(selectedInvoice.amount).toLocaleString()}
                     </p>
                   </div>
 
@@ -345,7 +398,6 @@ export default function AddPaymentPage() {
                     <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
                       Outstanding
                     </p>
-
                     <p className="mt-1 font-bold text-indigo-700">
                       ₦
                       {Number(
@@ -357,6 +409,35 @@ export default function AddPaymentPage() {
                 </div>
               </div>
             )}
+
+            {/* =================================================
+                PAYMENT DATE
+            ================================================== */}
+
+            <div>
+              <label
+                htmlFor="payment_date"
+                className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700"
+              >
+                <CalendarDays size={16} className="text-indigo-500" />
+                Payment Date
+              </label>
+
+              <input
+                id="payment_date"
+                type="date"
+                name="payment_date"
+                value={formData.payment_date}
+                onChange={handleChange}
+                disabled={loading}
+                required
+                className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 transition focus:border-indigo-300 focus:ring-4 focus:ring-indigo-100 disabled:bg-slate-50"
+              />
+
+              <p className="mt-1.5 text-xs text-slate-500">
+                Select the actual date the customer made the payment.
+              </p>
+            </div>
 
             {/* =================================================
                 AMOUNT PAID
@@ -381,9 +462,7 @@ export default function AddPaymentPage() {
                   value={formData.amount_paid}
                   onChange={handleChange}
                   placeholder="Enter amount paid"
-                  disabled={
-                    !selectedInvoice || loading
-                  }
+                  disabled={!selectedInvoice || loading}
                   required
                   className={`h-11 w-full rounded-xl border bg-white pl-8 pr-3 text-sm text-slate-700 outline-none transition focus:ring-4 ${
                     exceedsBalance
@@ -403,13 +482,10 @@ export default function AddPaymentPage() {
 
                   <span className="font-semibold text-slate-700">
                     ₦
-                    {outstandingBalance.toLocaleString(
-                      "en-NG",
-                      {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      }
-                    )}
+                    {outstandingBalance.toLocaleString("en-NG", {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    })}
                   </span>
 
                 </div>
@@ -417,8 +493,7 @@ export default function AddPaymentPage() {
 
               {exceedsBalance && (
                 <p className="mt-2 text-xs font-medium text-red-600">
-                  Amount exceeds the outstanding
-                  invoice balance.
+                  Amount exceeds the outstanding invoice balance.
                 </p>
               )}
             </div>
@@ -439,23 +514,53 @@ export default function AddPaymentPage() {
                 disabled={loading}
                 className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 transition focus:border-indigo-300 focus:ring-4 focus:ring-indigo-100 disabled:bg-slate-50"
               >
-                <option value="Cash">
-                  Cash
-                </option>
-
-                <option value="Bank Transfer">
-                  Bank Transfer
-                </option>
-
-                <option value="POS">
-                  POS
-                </option>
-
-                <option value="Cheque">
-                  Cheque
-                </option>
+                <option value="Cash">Cash</option>
+                <option value="Bank Transfer">Bank Transfer</option>
+                <option value="POS">POS</option>
+                <option value="Cheque">Cheque</option>
               </select>
             </div>
+
+            {/* =================================================
+                RECEIVING BANK
+            ================================================== */}
+
+            {formData.payment_method === "Bank Transfer" && (
+              <div>
+                <label
+                  htmlFor="receiving_bank"
+                  className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700"
+                >
+                  <Building2 size={16} className="text-indigo-500" />
+                  Receiving Bank
+                </label>
+
+                <input
+                  id="receiving_bank"
+                  type="text"
+                  name="receiving_bank"
+                  list="nigerian-banks"
+                  value={formData.receiving_bank}
+                  onChange={handleChange}
+                  placeholder="Search or enter receiving bank..."
+                  autoComplete="off"
+                  disabled={loading}
+                  required
+                  className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 transition placeholder:text-slate-400 focus:border-indigo-300 focus:ring-4 focus:ring-indigo-100 disabled:bg-slate-50"
+                />
+
+                <datalist id="nigerian-banks">
+                  {NIGERIAN_BANKS.map((bank) => (
+                    <option key={bank} value={bank} />
+                  ))}
+                </datalist>
+
+                <p className="mt-1.5 text-xs text-slate-500">
+                  Start typing the bank name to see suggestions.
+                  You can also enter another bank manually.
+                </p>
+              </div>
+            )}
 
             {/* =================================================
                 REMAINING BALANCE PREVIEW
@@ -474,13 +579,10 @@ export default function AddPaymentPage() {
 
                     <strong className="text-emerald-900">
                       ₦
-                      {remainingBalance.toLocaleString(
-                        "en-NG",
-                        {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                        }
-                      )}
+                      {remainingBalance.toLocaleString("en-NG", {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                      })}
                     </strong>
 
                   </div>
@@ -498,13 +600,13 @@ export default function AddPaymentPage() {
                 loading ||
                 loadingInvoices ||
                 !selectedInvoice ||
-                exceedsBalance
+                exceedsBalance ||
+                (formData.payment_method === "Bank Transfer" &&
+                  !formData.receiving_bank.trim())
               }
               className="w-full rounded-xl bg-emerald-600 px-6 py-3 font-semibold text-white transition hover:-translate-y-px hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-emerald-300"
             >
-              {loading
-                ? "Recording Payment..."
-                : "Record Payment"}
+              {loading ? "Recording Payment..." : "Record Payment"}
             </button>
 
           </form>
@@ -525,28 +627,23 @@ export default function AddPaymentPage() {
           </h2>
 
           <p className="mt-2 text-sm leading-6 text-slate-500">
-            Payments are posted against the selected
-            invoice and automatically update its
-            Accounts Receivable balance.
+            Payments are posted against the selected invoice and
+            automatically update its Accounts Receivable balance.
           </p>
 
           <div className="mt-5 border-t border-slate-100 pt-4">
 
             <div className="flex items-center gap-2 font-medium text-slate-700">
-
               <ReceiptText
                 size={16}
                 className="text-indigo-500"
               />
-
               Accounting entry
-
             </div>
 
             <p className="mt-2 text-sm leading-5 text-slate-500">
-              A posted customer payment creates a
-              Bank debit and Accounts Receivable
-              credit.
+              A posted customer payment creates a Bank debit and
+              Accounts Receivable credit.
             </p>
 
           </div>
@@ -554,19 +651,16 @@ export default function AddPaymentPage() {
           <div className="mt-5 border-t border-slate-100 pt-4">
 
             <div className="flex items-center gap-2 font-medium text-slate-700">
-
               <AlertCircle
                 size={16}
                 className="text-amber-500"
               />
-
               Important
-
             </div>
 
             <p className="mt-2 text-sm leading-5 text-slate-500">
-              Cancelled payments are reversed through
-              accounting and cannot be reposted.
+              Cancelled payments are reversed through accounting
+              and cannot be reposted.
             </p>
 
           </div>
