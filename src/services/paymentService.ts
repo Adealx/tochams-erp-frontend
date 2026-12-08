@@ -1,3 +1,4 @@
+
 import api from "./api";
 
 export interface JournalLine {
@@ -22,6 +23,7 @@ export interface Payment {
   amount_paid: string;
   payment_method: string;
   payment_date: string;
+  receiving_bank: string;
 
   status: "Posted" | "Cancelled";
 
@@ -48,6 +50,8 @@ export interface CreatePaymentData {
   invoice: number;
   amount_paid: number;
   payment_method: string;
+  payment_date: string;
+  receiving_bank: string;
 }
 
 export interface CancelPaymentResponse {
@@ -57,10 +61,18 @@ export interface CancelPaymentResponse {
   cancellation_reason: string;
 }
 
+// ============================================================
+// GET ALL PAYMENTS
+// ============================================================
+
 export const getPayments = async (): Promise<Payment[]> => {
   const response = await api.get("/payments/");
   return response.data;
 };
+
+// ============================================================
+// GET SINGLE PAYMENT
+// ============================================================
 
 export const getPayment = async (
   paymentId: number
@@ -72,6 +84,10 @@ export const getPayment = async (
   return response.data;
 };
 
+// ============================================================
+// CREATE PAYMENT
+// ============================================================
+
 export const createPayment = async (
   paymentData: CreatePaymentData
 ) => {
@@ -82,6 +98,10 @@ export const createPayment = async (
 
   return response.data;
 };
+
+// ============================================================
+// CANCEL PAYMENT
+// ============================================================
 
 export const cancelPayment = async (
   paymentId: number,

@@ -1,26 +1,9 @@
+
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import toast from "react-hot-toast";
-
-import {
-  AlertCircle,
-  Banknote,
-  CalendarDays,
-  CheckCircle2,
-  ChevronRight,
-  Clock3,
-  Eye,
-  Filter,
-  FileText,
-  Plus,
-  RefreshCw,
-  Search,
-  WalletCards,
-  X,
-  XCircle,
-} from "lucide-react";
 
 import AppShell from "@/components/layout/AppShell";
 
@@ -29,386 +12,277 @@ import {
   Expense,
 } from "@/services/expenseService";
 
+import {
+  Search,
+  RefreshCw,
+  Download,
+  X,
+  Eye,
+  Filter,
+  FileSpreadsheet,
+  CalendarDays,
+  Plus,
+  CheckCircle2,
+  Clock3,
+  XCircle,
+  Wallet,
+  ReceiptText,
+} from "lucide-react";
+
+export const dynamic = "force-dynamic";
 
 // ============================================================
 // HELPERS
 // ============================================================
 
-const formatCurrency = (
-  value: string | number | null | undefined
-) => {
-  return `₦${Number(value || 0).toLocaleString(
-    "en-NG",
-    {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
+const currency = new Intl.NumberFormat("en-NG", {
+  style: "currency",
+  currency: "NGN",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+function formatCurrency(value: number) {
+  return currency.format(Number(value || 0));
+}
+
+function formatDate(value: string | null | undefined) {
+  if (!value) return "—";
+
+  // Avoid timezone shifts for date-only values.
+  const parts = value.slice(0, 10).split("-");
+
+  if (parts.length === 3) {
+    const [year, month, day] = parts.map(Number);
+
+    const date = new Date(year, month - 1, day);
+
+    if (!Number.isNaN(date.getTime())) {
+      return date.toLocaleDateString("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      });
     }
-  )}`;
-};
-
-
-const formatDate = (
-  value: string | null | undefined
-) => {
-  if (!value) {
-    return "-";
   }
 
-  const date = new Date(value);
+  return value;
+}
 
-  if (Number.isNaN(date.getTime())) {
-    return "-";
-  }
-
-  return date.toLocaleDateString(
-    "en-NG",
-    {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    }
-  );
-};
-
-
-const formatPaymentMethod = (
-  value: string
-) => {
+function formatPaymentMethod(value: string) {
   switch (value) {
     case "cash":
       return "Cash";
-
     case "bank":
       return "Bank";
-
     case "credit":
       return "Credit / Pay Later";
-
     default:
-      return value || "-";
+      return value || "—";
   }
-};
+}
 
-
-const formatStatus = (
-  value: string
-) => {
+function formatStatus(value: string) {
   switch (value) {
     case "posted":
       return "Posted";
-
-    case "cancelled":
-      return "Cancelled";
-
     case "draft":
       return "Draft";
-
+    case "cancelled":
+      return "Cancelled";
     default:
-      return value || "-";
+      return value || "—";
   }
-};
+}
 
+function escapeCsv(value: unknown) {
+  const text = String(value ?? "");
+
+  if (
+    text.includes(",") ||
+    text.includes('"') ||
+    text.includes("\n")
+  ) {
+    return `"${text.replace(/"/g, '""')}"`;
+  }
+
+  return text;
+}
 
 // ============================================================
 // PAGE
 // ============================================================
 
 export default function ExpensesPage() {
+  const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
-  // ==========================================================
-  // STATE
-  // ==========================================================
-
-  const [expenses, setExpenses] =
-    useState<Expense[]>([]);
-
-  const [loading, setLoading] =
-    useState(true);
-
-  const [refreshing, setRefreshing] =
-    useState(false);
-
-  const [search, setSearch] =
-    useState("");
-
-  const [statusFilter, setStatusFilter] =
-    useState("All");
-
+  // Filters
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("All");
   const [paymentMethodFilter, setPaymentMethodFilter] =
     useState("All");
+  const [supplierFilter, setSupplierFilter] = useState("All");
+  const [accountFilter, setAccountFilter] = useState("All");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
 
-  const [supplierFilter, setSupplierFilter] =
-    useState("All");
-
-  const [accountFilter, setAccountFilter] =
-    useState("All");
-
-  const [fromDate, setFromDate] =
-    useState("");
-
-  const [toDate, setToDate] =
-    useState("");
-
-  const [showFilters, setShowFilters] =
-    useState(false);
-
+  const [showFilters, setShowFilters] = useState(true);
 
   // ==========================================================
   // LOAD EXPENSES
   // ==========================================================
 
-  const loadExpenses = async (
-    showRefresh = false
-  ) => {
-
+  async function loadExpenses(showRefresh = false) {
     try {
-
       if (showRefresh) {
         setRefreshing(true);
       } else {
         setLoading(true);
       }
 
-      const data =
-        await getExpenses();
+      const data = await getExpenses();
 
       setExpenses(data);
-
     } catch (error) {
-
-      console.error(
-        "Failed to load expenses:",
-        error
-      );
-
-      toast.error(
-        "Unable to load expenses."
-      );
-
+      console.error("Failed to load expenses:", error);
+      toast.error("Unable to load expenses.");
     } finally {
-
       setLoading(false);
       setRefreshing(false);
     }
-  };
-
-
-  // ==========================================================
-  // INITIAL LOAD
-  // ==========================================================
+  }
 
   useEffect(() => {
     loadExpenses();
   }, []);
 
-
   // ==========================================================
-  // SUPPLIER OPTIONS
+  // FILTER OPTIONS
   // ==========================================================
 
   const supplierOptions = useMemo(() => {
+    const suppliers = new Map<number, string>();
 
-    const map = new Map<
-      number,
-      NonNullable<
-        Expense["supplier_detail"]
-      >
-    >();
-
-    expenses.forEach(
-      (expense) => {
-
-        if (
-          expense.supplier !== null &&
-          expense.supplier_detail !== null
-        ) {
-
-          map.set(
-            expense.supplier,
-            expense.supplier_detail
-          );
-        }
-      }
-    );
-
-    return Array.from(
-      map.values()
-    ).sort(
-      (a, b) =>
-        a.company_name.localeCompare(
-          b.company_name
-        )
-    );
-
-  }, [expenses]);
-
-
-  // ==========================================================
-  // EXPENSE ACCOUNT OPTIONS
-  // ==========================================================
-
-  const accountOptions = useMemo(() => {
-
-    const map = new Map<
-      number,
-      NonNullable<
-        Expense["expense_account_detail"]
-      >
-    >();
-
-    expenses.forEach(
-      (expense) => {
-
-        if (
-          expense.expense_account_detail
-        ) {
-
-          map.set(
-            expense.expense_account,
-            expense.expense_account_detail
-          );
-        }
-      }
-    );
-
-    return Array.from(
-      map.values()
-    ).sort(
-      (a, b) => {
-
-        const nameA =
-          `${a.code} ${a.name}`;
-
-        const nameB =
-          `${b.code} ${b.name}`;
-
-        return nameA.localeCompare(
-          nameB
+    expenses.forEach((expense) => {
+      if (expense.supplier && expense.supplier_detail) {
+        suppliers.set(
+          expense.supplier,
+          expense.supplier_detail.company_name
         );
       }
-    );
+    });
 
+    return Array.from(suppliers.entries()).sort((a, b) =>
+      a[1].localeCompare(b[1])
+    );
   }, [expenses]);
 
+  const accountOptions = useMemo(() => {
+    const accounts = new Map<number, string>();
+
+    expenses.forEach((expense) => {
+      if (expense.expense_account_detail) {
+        accounts.set(
+          expense.expense_account,
+          `${expense.expense_account_detail.code} - ${expense.expense_account_detail.name}`
+        );
+      }
+    });
+
+    return Array.from(accounts.entries()).sort((a, b) =>
+      a[1].localeCompare(b[1])
+    );
+  }, [expenses]);
+
+  const statuses = useMemo(() => {
+    const values = expenses
+      .map((expense) => expense.status)
+      .filter(Boolean);
+
+    return [
+      "All",
+      ...Array.from(new Set(values)).sort(),
+    ];
+  }, [expenses]);
+
+  const paymentMethods = useMemo(() => {
+    const values = expenses
+      .map((expense) => expense.payment_method)
+      .filter(Boolean);
+
+    return [
+      "All",
+      ...Array.from(new Set(values)).sort(),
+    ];
+  }, [expenses]);
 
   // ==========================================================
   // FILTER EXPENSES
   // ==========================================================
 
   const filteredExpenses = useMemo(() => {
+    const query = search.trim().toLowerCase();
 
-    const query =
-      search
-        .trim()
-        .toLowerCase();
-
-    return expenses.filter(
-      (expense) => {
-
-        // ----------------------------------------------------
-        // STATUS
-        // ----------------------------------------------------
-
-        const matchesStatus =
-          statusFilter === "All" ||
-          expense.status ===
-            statusFilter.toLowerCase();
-
-
-        // ----------------------------------------------------
-        // PAYMENT METHOD
-        // ----------------------------------------------------
-
-        const matchesPaymentMethod =
-          paymentMethodFilter === "All" ||
-          expense.payment_method ===
-            paymentMethodFilter;
-
-
-        // ----------------------------------------------------
-        // SUPPLIER
-        // ----------------------------------------------------
-
-        const matchesSupplier =
-          supplierFilter === "All" ||
-          expense.supplier ===
-            Number(supplierFilter);
-
-
-        // ----------------------------------------------------
-        // EXPENSE ACCOUNT
-        // ----------------------------------------------------
-
-        const matchesAccount =
-          accountFilter === "All" ||
-          expense.expense_account ===
-            Number(accountFilter);
-
-
-        // ----------------------------------------------------
-        // DATE
-        // ----------------------------------------------------
-
-        const expenseDate =
-          expense.date || "";
-
-        const matchesFrom =
-          !fromDate ||
-          expenseDate >= fromDate;
-
-        const matchesTo =
-          !toDate ||
-          expenseDate <= toDate;
-
-
-        // ----------------------------------------------------
-        // SEARCH
-        // ----------------------------------------------------
-
-        const searchable = [
+    return expenses.filter((expense) => {
+      const matchesSearch =
+        !query ||
+        [
           expense.expense_number,
           expense.reference,
           expense.description,
-          expense.supplier_detail
-            ?.company_name,
-          expense.expense_account_detail
-            ?.code,
-          expense.expense_account_detail
-            ?.name,
-          expense.payment_account_detail
-            ?.code,
-          expense.payment_account_detail
-            ?.name,
+          expense.supplier_detail?.company_name,
+          expense.supplier_detail?.vendor_code,
+          expense.expense_account_detail?.code,
+          expense.expense_account_detail?.name,
+          expense.payment_account_detail?.code,
+          expense.payment_account_detail?.name,
+          expense.payment_method,
+          expense.status,
           expense.journal_reference,
           expense.created_by_name,
           expense.amount,
         ]
-          .filter(
-            (value) =>
-              value !== null &&
-              value !== undefined &&
-              value !== ""
-          )
+          .filter(Boolean)
           .join(" ")
-          .toLowerCase();
+          .toLowerCase()
+          .includes(query);
 
-        const matchesSearch =
-          !query ||
-          searchable.includes(query);
+      const matchesStatus =
+        statusFilter === "All" ||
+        expense.status === statusFilter;
 
+      const matchesPaymentMethod =
+        paymentMethodFilter === "All" ||
+        expense.payment_method === paymentMethodFilter;
 
-        return (
-          matchesStatus &&
-          matchesPaymentMethod &&
-          matchesSupplier &&
-          matchesAccount &&
-          matchesFrom &&
-          matchesTo &&
-          matchesSearch
-        );
-      }
-    );
+      const matchesSupplier =
+        supplierFilter === "All" ||
+        expense.supplier === Number(supplierFilter);
 
+      const matchesAccount =
+        accountFilter === "All" ||
+        expense.expense_account === Number(accountFilter);
+
+      const expenseDate = expense.date?.slice(0, 10) || "";
+
+      const matchesFrom =
+        !fromDate || expenseDate >= fromDate;
+
+      const matchesTo =
+        !toDate || expenseDate <= toDate;
+
+      return (
+        matchesSearch &&
+        matchesStatus &&
+        matchesPaymentMethod &&
+        matchesSupplier &&
+        matchesAccount &&
+        matchesFrom &&
+        matchesTo
+      );
+    });
   }, [
     expenses,
     search,
@@ -420,144 +294,177 @@ export default function ExpensesPage() {
     toDate,
   ]);
 
-
   // ==========================================================
-  // SUMMARY
+  // EXPENSE CALCULATIONS
+  // All calculations use the currently filtered records.
   // ==========================================================
 
   const stats = useMemo(() => {
+    const posted = filteredExpenses.filter(
+      (expense) => expense.status === "posted"
+    );
 
-    const posted =
-      filteredExpenses.filter(
-        (expense) =>
-          expense.status === "posted"
-      );
+    const drafts = filteredExpenses.filter(
+      (expense) => expense.status === "draft"
+    );
 
-    const drafts =
-      filteredExpenses.filter(
-        (expense) =>
-          expense.status === "draft"
-      );
+    const cancelled = filteredExpenses.filter(
+      (expense) => expense.status === "cancelled"
+    );
 
-    const cancelled =
-      filteredExpenses.filter(
-        (expense) =>
-          expense.status === "cancelled"
-      );
-
-
-    const postedAmount =
-      posted.reduce(
-        (
-          total,
-          expense
-        ) =>
-          total +
-          Number(
-            expense.amount || 0
-          ),
+    const sumAmount = (items: Expense[]) =>
+      items.reduce(
+        (total, expense) =>
+          total + Number(expense.amount || 0),
         0
       );
-
-
-    const draftAmount =
-      drafts.reduce(
-        (
-          total,
-          expense
-        ) =>
-          total +
-          Number(
-            expense.amount || 0
-          ),
-        0
-      );
-
-
-    const cancelledAmount =
-      cancelled.reduce(
-        (
-          total,
-          expense
-        ) =>
-          total +
-          Number(
-            expense.amount || 0
-          ),
-        0
-      );
-
 
     return {
-      total:
-        filteredExpenses.length,
+      total: filteredExpenses.length,
 
-      posted:
-        posted.length,
+      postedCount: posted.length,
+      draftCount: drafts.length,
+      cancelledCount: cancelled.length,
 
-      drafts:
-        drafts.length,
+      postedAmount: sumAmount(posted),
+      draftAmount: sumAmount(drafts),
+      cancelledAmount: sumAmount(cancelled),
 
-      cancelled:
-        cancelled.length,
-
-      postedAmount,
-
-      draftAmount,
-
-      cancelledAmount,
+      // Includes all displayed records, including cancelled
+      // records, for reconciliation with the visible register.
+      registerTotal: sumAmount(filteredExpenses),
     };
-
   }, [filteredExpenses]);
 
-
   // ==========================================================
-  // RESET FILTERS
+  // CLEAR FILTERS
   // ==========================================================
 
-  const resetFilters = () => {
-
+  function clearFilters() {
     setSearch("");
-
-    setStatusFilter(
-      "All"
-    );
-
-    setPaymentMethodFilter(
-      "All"
-    );
-
-    setSupplierFilter(
-      "All"
-    );
-
-    setAccountFilter(
-      "All"
-    );
-
+    setStatusFilter("All");
+    setPaymentMethodFilter("All");
+    setSupplierFilter("All");
+    setAccountFilter("All");
     setFromDate("");
-
     setToDate("");
-  };
-
+  }
 
   // ==========================================================
-  // RENDER
+  // CSV EXPORT
+  // ==========================================================
+
+  function exportCsv() {
+    if (filteredExpenses.length === 0) {
+      toast.error("There are no expenses to export.");
+      return;
+    }
+
+    const headers = [
+      "No",
+      "Date",
+      "Expense Number",
+      "Reference",
+      "Description",
+      "Supplier",
+      "Expense Account Code",
+      "Expense Account",
+      "Payment Account",
+      "Payment Method",
+      "Amount",
+      "Status",
+      "Journal Reference",
+      "Created By",
+    ];
+
+    const rows = filteredExpenses.map((expense, index) => [
+      index + 1,
+      formatDate(expense.date),
+      expense.expense_number,
+      expense.reference,
+      expense.description,
+      expense.supplier_detail?.company_name || "No supplier",
+      expense.expense_account_detail?.code || "",
+      expense.expense_account_detail?.name || "",
+      expense.payment_account_detail?.name || "",
+      formatPaymentMethod(expense.payment_method),
+      expense.amount,
+      formatStatus(expense.status),
+      expense.journal_reference || "",
+      expense.created_by_name || "",
+    ]);
+
+    const csv = [
+      headers,
+      ...rows,
+      [],
+      ["REGISTER TOTAL", "", "", "", "", "", "", "", "", "", stats.registerTotal],
+      ["POSTED AMOUNT", "", "", "", "", "", "", "", "", "", stats.postedAmount],
+      ["DRAFT AMOUNT", "", "", "", "", "", "", "", "", "", stats.draftAmount],
+      ["CANCELLED AMOUNT", "", "", "", "", "", "", "", "", "", stats.cancelledAmount],
+    ]
+      .map((row) => row.map(escapeCsv).join(","))
+      .join("\n");
+
+    const blob = new Blob(["\uFEFF" + csv], {
+      type: "text/csv;charset=utf-8;",
+    });
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = `tochams_expense_register_${new Date()
+      .toISOString()
+      .slice(0, 10)}.csv`;
+
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    URL.revokeObjectURL(url);
+
+    toast.success("Expense register exported successfully.");
+  }
+
+  // ==========================================================
+  // LOADING
+  // ==========================================================
+
+  if (loading) {
+    return (
+      <AppShell
+        title="Expenses"
+        subtitle="Excel-style expense register and accounting control"
+      >
+        <div className="flex min-h-[520px] items-center justify-center rounded-xl border border-slate-200 bg-white">
+          <div className="text-center">
+            <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-emerald-600" />
+
+            <p className="mt-4 text-sm font-semibold text-slate-700">
+              Loading Expense Register
+            </p>
+
+            <p className="mt-1 text-xs text-slate-400">
+              Reading expense records from the ERP...
+            </p>
+          </div>
+        </div>
+      </AppShell>
+    );
+  }
+
+  // ==========================================================
+  // PAGE
   // ==========================================================
 
   return (
-
     <AppShell
       title="Expenses"
-      subtitle="Manage operating expenses, accounting entries and business spending."
+      subtitle="Excel-style expense register and accounting control"
       breadcrumbs={[
-        {
-          label: "Dashboard",
-          href: "/dashboard",
-        },
-        {
-          label: "Expenses",
-        },
+        { label: "Dashboard", href: "/dashboard" },
+        { label: "Expenses" },
       ]}
       actions={[
         {
@@ -566,1224 +473,708 @@ export default function ExpensesPage() {
         },
       ]}
     >
+      <div className="min-w-0 space-y-4">
 
-      {/* ====================================================
-          SUMMARY CARDS
-      ===================================================== */}
+        {/* =====================================================
+            SPREADSHEET TOOLBAR
+        ====================================================== */}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="overflow-hidden rounded-lg border border-slate-300 bg-white shadow-sm">
 
-        <SummaryCard
-          label="Expenses"
-          value={String(
-            stats.total
-          )}
-          icon={
-            <FileText
-              size={20}
-            />
-          }
-          iconClass="bg-indigo-50 text-indigo-600"
-        />
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-300 bg-slate-100 px-3 py-2">
 
-
-        <SummaryCard
-          label="Posted Amount"
-          value={formatCurrency(
-            stats.postedAmount
-          )}
-          icon={
-            <Banknote
-              size={20}
-            />
-          }
-          iconClass="bg-emerald-50 text-emerald-600"
-        />
-
-
-        <SummaryCard
-          label="Draft Expenses"
-          value={String(
-            stats.drafts
-          )}
-          icon={
-            <Clock3
-              size={20}
-            />
-          }
-          iconClass="bg-amber-50 text-amber-600"
-        />
-
-
-        <SummaryCard
-          label="Cancelled Amount"
-          value={formatCurrency(
-            stats.cancelledAmount
-          )}
-          icon={
-            <XCircle
-              size={20}
-            />
-          }
-          iconClass="bg-red-50 text-red-600"
-        />
-
-      </div>
-
-
-      {/* ====================================================
-          SECONDARY SUMMARY
-      ===================================================== */}
-
-      <div className="mt-4 grid gap-4 md:grid-cols-3">
-
-        <MiniSummary
-          label="Posted Expenses"
-          value={String(
-            stats.posted
-          )}
-          description="Accounting-posted transactions"
-          icon={
-            <CheckCircle2
-              size={17}
-            />
-          }
-          iconClass="text-emerald-600 bg-emerald-50"
-        />
-
-
-        <MiniSummary
-          label="Draft Value"
-          value={formatCurrency(
-            stats.draftAmount
-          )}
-          description="Expenses awaiting posting"
-          icon={
-            <Clock3
-              size={17}
-            />
-          }
-          iconClass="text-amber-600 bg-amber-50"
-        />
-
-
-        <MiniSummary
-          label="Cancelled"
-          value={String(
-            stats.cancelled
-          )}
-          description="Transactions retained for audit"
-          icon={
-            <XCircle
-              size={17}
-            />
-          }
-          iconClass="text-red-600 bg-red-50"
-        />
-
-      </div>
-
-
-      {/* ====================================================
-          EXPENSE REGISTER
-      ===================================================== */}
-
-      <section className="mt-6 overflow-hidden rounded-[22px] border border-slate-200/90 bg-white shadow-[0_6px_20px_rgba(15,23,42,.035)]">
-
-        {/* --------------------------------------------------
-            HEADER
-        --------------------------------------------------- */}
-
-        <div className="border-b border-slate-100 p-5">
-
-          <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-
-            <div>
-
-              <h2 className="font-semibold text-slate-950">
-                Expense Register
-              </h2>
-
-              <p className="mt-1 text-sm text-slate-500">
-                Search, filter and review all business expenses.
-              </p>
-
-            </div>
-
-
-            <div className="flex flex-col gap-3 sm:flex-row">
-
-              {/* SEARCH */}
-
-              <div className="relative">
-
-                <Search
-                  size={17}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-                />
-
-                <input
-                  value={search}
-                  onChange={(
-                    event
-                  ) =>
-                    setSearch(
-                      event.target.value
-                    )
-                  }
-                  placeholder="Search expenses..."
-                  className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-sm outline-none transition focus:border-indigo-300 focus:ring-4 focus:ring-indigo-100 sm:w-72"
-                />
-
+            <div className="flex items-center gap-2">
+              <div className="flex h-8 w-8 items-center justify-center rounded bg-emerald-600 text-white">
+                <FileSpreadsheet size={17} />
               </div>
-
-
-              {/* FILTER BUTTON */}
-
-              <button
-                type="button"
-                onClick={() =>
-                  setShowFilters(
-                    (
-                      value
-                    ) => !value
-                  )
-                }
-                className={`inline-flex h-10 items-center justify-center gap-2 rounded-xl border px-4 text-sm font-semibold transition ${
-                  showFilters
-                    ? "border-indigo-200 bg-indigo-50 text-indigo-700"
-                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                }`}
-              >
-
-                <Filter
-                  size={16}
-                />
-
-                Filters
-
-              </button>
-
-
-              {/* REFRESH */}
-
-              <button
-                type="button"
-                onClick={() =>
-                  loadExpenses(
-                    true
-                  )
-                }
-                disabled={
-                  refreshing
-                }
-                className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 text-slate-500 transition hover:bg-slate-50 disabled:opacity-50"
-                title="Refresh expenses"
-              >
-
-                <RefreshCw
-                  size={17}
-                  className={
-                    refreshing
-                      ? "animate-spin"
-                      : ""
-                  }
-                />
-
-              </button>
-
-            </div>
-
-          </div>
-
-
-          {/* ------------------------------------------------
-              FILTERS
-          ------------------------------------------------- */}
-
-          {showFilters && (
-
-            <div className="mt-5 grid gap-4 rounded-2xl border border-slate-100 bg-slate-50/70 p-4 md:grid-cols-2 xl:grid-cols-6">
-
-              <FilterSelect
-                label="Status"
-                value={
-                  statusFilter
-                }
-                onChange={
-                  setStatusFilter
-                }
-                options={[
-                  "All",
-                  "Draft",
-                  "Posted",
-                  "Cancelled",
-                ]}
-              />
-
-
-              <FilterSelect
-                label="Payment Method"
-                value={
-                  paymentMethodFilter
-                }
-                onChange={
-                  setPaymentMethodFilter
-                }
-                options={[
-                  "All",
-                  "cash",
-                  "bank",
-                  "credit",
-                ]}
-                displayOptions={[
-                  "All",
-                  "Cash",
-                  "Bank",
-                  "Credit / Pay Later",
-                ]}
-              />
-
-
-              {/* SUPPLIER */}
 
               <div>
+                <h1 className="text-sm font-bold text-slate-800">
+                  Expense Register
+                </h1>
 
-                <label className="mb-2 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Supplier
-                </label>
-
-                <select
-                  value={
-                    supplierFilter
-                  }
-                  onChange={(
-                    event
-                  ) =>
-                    setSupplierFilter(
-                      event.target.value
-                    )
-                  }
-                  className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-indigo-300 focus:ring-4 focus:ring-indigo-100"
-                >
-
-                  <option value="All">
-                    All Suppliers
-                  </option>
-
-                  {supplierOptions.map(
-                    (
-                      supplier
-                    ) => (
-
-                      <option
-                        key={
-                          supplier.id
-                        }
-                        value={
-                          supplier.id
-                        }
-                      >
-                        {
-                          supplier.company_name
-                        }
-                      </option>
-
-                    )
-                  )}
-
-                </select>
-
+                <p className="text-[10px] text-slate-500">
+                  Tochams ERP expense worksheet
+                </p>
               </div>
-
-
-              {/* EXPENSE ACCOUNT */}
-
-              <div>
-
-                <label className="mb-2 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Expense Account
-                </label>
-
-                <select
-                  value={
-                    accountFilter
-                  }
-                  onChange={(
-                    event
-                  ) =>
-                    setAccountFilter(
-                      event.target.value
-                    )
-                  }
-                  className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-indigo-300 focus:ring-4 focus:ring-indigo-100"
-                >
-
-                  <option value="All">
-                    All Accounts
-                  </option>
-
-                  {accountOptions.map(
-                    (
-                      account
-                    ) => (
-
-                      <option
-                        key={
-                          account.id
-                        }
-                        value={
-                          account.id
-                        }
-                      >
-                        {account.code} -{" "}
-                        {account.name}
-                      </option>
-
-                    )
-                  )}
-
-                </select>
-
-              </div>
-
-
-              {/* FROM */}
-
-              <div>
-
-                <label className="mb-2 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  From Date
-                </label>
-
-                <div className="relative">
-
-                  <CalendarDays
-                    size={15}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-                  />
-
-                  <input
-                    type="date"
-                    value={
-                      fromDate
-                    }
-                    onChange={(
-                      event
-                    ) =>
-                      setFromDate(
-                        event.target.value
-                      )
-                    }
-                    className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-sm outline-none focus:border-indigo-300 focus:ring-4 focus:ring-indigo-100"
-                  />
-
-                </div>
-
-              </div>
-
-
-              {/* TO */}
-
-              <div>
-
-                <label className="mb-2 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  To Date
-                </label>
-
-                <div className="relative">
-
-                  <CalendarDays
-                    size={15}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-                  />
-
-                  <input
-                    type="date"
-                    value={
-                      toDate
-                    }
-                    onChange={(
-                      event
-                    ) =>
-                      setToDate(
-                        event.target.value
-                      )
-                    }
-                    className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-sm outline-none focus:border-indigo-300 focus:ring-4 focus:ring-indigo-100"
-                  />
-
-                </div>
-
-              </div>
-
-
-              {/* CLEAR */}
-
-              <button
-                type="button"
-                onClick={
-                  resetFilters
-                }
-                className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 xl:col-span-6 xl:justify-self-end"
-              >
-
-                <X
-                  size={15}
-                />
-
-                Clear Filters
-
-              </button>
-
             </div>
 
-          )}
-
-        </div>
-
-
-        {/* =================================================
-            LOADING
-        ================================================== */}
-
-        {loading ? (
-
-          <div className="flex min-h-[400px] items-center justify-center">
-
-            <div className="text-center">
-
-              <RefreshCw
-                size={26}
-                className="mx-auto animate-spin text-indigo-500"
-              />
-
-              <p className="mt-3 text-sm text-slate-500">
-                Loading expenses...
-              </p>
-
-            </div>
-
-          </div>
-
-        ) : filteredExpenses.length === 0 ? (
-
-          /* =================================================
-             EMPTY STATE
-          ================================================== */
-
-          <div className="flex min-h-[400px] flex-col items-center justify-center px-6 text-center">
-
-            <span className="grid h-14 w-14 place-items-center rounded-2xl bg-slate-100 text-slate-400">
-
-              <WalletCards
-                size={25}
-              />
-
-            </span>
-
-
-            <h3 className="mt-4 font-semibold text-slate-900">
-              No expenses found
-            </h3>
-
-
-            <p className="mt-1 max-w-md text-sm text-slate-500">
-              There are no expenses matching your current search and filters.
-            </p>
-
-
-            <div className="mt-5 flex flex-wrap justify-center gap-3">
-
-              {(search ||
-                statusFilter !== "All" ||
-                paymentMethodFilter !== "All" ||
-                supplierFilter !== "All" ||
-                accountFilter !== "All" ||
-                fromDate ||
-                toDate) && (
-
-                <button
-                  type="button"
-                  onClick={
-                    resetFilters
-                  }
-                  className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50"
-                >
-
-                  <X
-                    size={16}
-                  />
-
-                  Clear Filters
-
-                </button>
-
-              )}
-
+            <div className="flex flex-wrap items-center gap-1">
 
               <Link
                 href="/expenses/add"
-                className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
+                className="inline-flex h-8 items-center gap-1 rounded border border-indigo-600 bg-indigo-600 px-3 text-xs font-semibold text-white hover:bg-indigo-700"
               >
-
-                <Plus
-                  size={16}
-                />
-
+                <Plus size={13} />
                 Record Expense
-
               </Link>
 
+              <button
+                type="button"
+                onClick={() => loadExpenses(true)}
+                disabled={refreshing}
+                className="inline-flex h-8 items-center gap-1 rounded border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                <RefreshCw
+                  size={13}
+                  className={refreshing ? "animate-spin" : ""}
+                />
+                Refresh
+              </button>
+
+              <button
+                type="button"
+                onClick={exportCsv}
+                className="inline-flex h-8 items-center gap-1 rounded border border-emerald-700 bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700"
+              >
+                <Download size={13} />
+                Export CSV
+              </button>
+
             </div>
+          </div>
+
+          {/* ===================================================
+              SUMMARY FORMULAS
+          ==================================================== */}
+
+          <div className="grid grid-cols-2 border-b border-slate-300 sm:grid-cols-4">
+
+            <FormulaCell
+              label="TOTAL EXPENSE RECORDS"
+              formula="=COUNTA(Expense Reference)"
+              value={String(stats.total)}
+            />
+
+            <FormulaCell
+              label="POSTED EXPENSES"
+              formula="=SUM(Posted Amount)"
+              value={formatCurrency(stats.postedAmount)}
+              valueClass="text-emerald-700"
+            />
+
+            <FormulaCell
+              label="DRAFT EXPENSES"
+              formula="=SUM(Draft Amount)"
+              value={formatCurrency(stats.draftAmount)}
+              valueClass="text-amber-600"
+            />
+
+            <FormulaCell
+              label="CANCELLED EXPENSES"
+              formula="=SUM(Cancelled Amount)"
+              value={formatCurrency(stats.cancelledAmount)}
+              valueClass="text-red-600"
+            />
 
           </div>
 
-        ) : (
+          {/* ===================================================
+              FILTER BAR
+          ==================================================== */}
 
-          /* =================================================
-             EXPENSE TABLE
-          ================================================== */
+          <div className="border-b border-slate-300 bg-slate-50">
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-3 py-2">
+
+              <div className="flex items-center gap-2">
+                <Filter size={14} className="text-slate-500" />
+
+                <span className="text-xs font-bold text-slate-700">
+                  Filters
+                </span>
+
+                <span className="text-[10px] text-slate-400">
+                  {filteredExpenses.length} of {expenses.length} records
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1">
+
+                <button
+                  type="button"
+                  onClick={() => setShowFilters(!showFilters)}
+                  className="rounded border border-slate-300 bg-white px-2 py-1 text-[10px] font-semibold text-slate-600"
+                >
+                  {showFilters ? "Hide Filters" : "Show Filters"}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 text-[10px] font-semibold text-slate-600 hover:bg-slate-100"
+                >
+                  <X size={11} />
+                  Clear
+                </button>
+
+              </div>
+            </div>
+
+            {showFilters && (
+              <div className="grid grid-cols-1 gap-px bg-slate-300 sm:grid-cols-2 lg:grid-cols-7">
+
+                <FilterField label="SEARCH">
+                  <div className="relative">
+                    <Search
+                      size={13}
+                      className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400"
+                    />
+
+                    <input
+                      value={search}
+                      onChange={(event) => setSearch(event.target.value)}
+                      placeholder="Search expenses..."
+                      className="h-8 w-full border-0 bg-white pl-7 pr-2 text-xs outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                </FilterField>
+
+                <FilterField label="STATUS">
+                  <select
+                    value={statusFilter}
+                    onChange={(event) => setStatusFilter(event.target.value)}
+                    className="h-8 w-full border-0 bg-white px-2 text-xs outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    {statuses.map((status) => (
+                      <option key={status} value={status}>
+                        {status === "All"
+                          ? "All Statuses"
+                          : formatStatus(status)}
+                      </option>
+                    ))}
+                  </select>
+                </FilterField>
+
+                <FilterField label="EXPENSE ACCOUNT">
+                  <select
+                    value={accountFilter}
+                    onChange={(event) => setAccountFilter(event.target.value)}
+                    className="h-8 w-full border-0 bg-white px-2 text-xs outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="All">All Accounts</option>
+
+                    {accountOptions.map(([id, name]) => (
+                      <option key={id} value={id}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </FilterField>
+
+                <FilterField label="SUPPLIER">
+                  <select
+                    value={supplierFilter}
+                    onChange={(event) => setSupplierFilter(event.target.value)}
+                    className="h-8 w-full border-0 bg-white px-2 text-xs outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="All">All Suppliers</option>
+
+                    {supplierOptions.map(([id, name]) => (
+                      <option key={id} value={id}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </FilterField>
+
+                <FilterField label="PAYMENT METHOD">
+                  <select
+                    value={paymentMethodFilter}
+                    onChange={(event) =>
+                      setPaymentMethodFilter(event.target.value)
+                    }
+                    className="h-8 w-full border-0 bg-white px-2 text-xs outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    {paymentMethods.map((method) => (
+                      <option key={method} value={method}>
+                        {method === "All"
+                          ? "All Methods"
+                          : formatPaymentMethod(method)}
+                      </option>
+                    ))}
+                  </select>
+                </FilterField>
+
+                <FilterField label="DATE FROM">
+                  <div className="relative">
+                    <CalendarDays
+                      size={13}
+                      className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400"
+                    />
+
+                    <input
+                      type="date"
+                      value={fromDate}
+                      onChange={(event) => setFromDate(event.target.value)}
+                      className="h-8 w-full border-0 bg-white pl-7 pr-1 text-xs outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                </FilterField>
+
+                <FilterField label="DATE TO">
+                  <div className="relative">
+                    <CalendarDays
+                      size={13}
+                      className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400"
+                    />
+
+                    <input
+                      type="date"
+                      value={toDate}
+                      onChange={(event) => setToDate(event.target.value)}
+                      className="h-8 w-full border-0 bg-white pl-7 pr-1 text-xs outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                </FilterField>
+
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* =====================================================
+            REGISTER INFORMATION
+        ====================================================== */}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-300 bg-white px-3 py-2 text-[10px]">
+
+          <div className="flex flex-wrap items-center gap-4">
+
+            <span>
+              <strong className="text-slate-700">
+                POSTED:
+              </strong>{" "}
+              <span className="font-bold text-emerald-700">
+                {stats.postedCount}
+              </span>
+            </span>
+
+            <span>
+              <strong className="text-slate-700">
+                DRAFT:
+              </strong>{" "}
+              <span className="font-bold text-amber-600">
+                {stats.draftCount}
+              </span>
+            </span>
+
+            <span>
+              <strong className="text-slate-700">
+                CANCELLED:
+              </strong>{" "}
+              <span className="font-bold text-red-600">
+                {stats.cancelledCount}
+              </span>
+            </span>
+
+            <span>
+              <strong className="text-slate-700">
+                RECORDS:
+              </strong>{" "}
+              {filteredExpenses.length}
+            </span>
+
+          </div>
+
+          <div>
+            <strong className="text-slate-700">
+              REGISTER TOTAL:
+            </strong>{" "}
+            <span className="font-bold text-blue-700">
+              {formatCurrency(stats.registerTotal)}
+            </span>
+          </div>
+
+        </div>
+
+        {/* =====================================================
+            EXCEL-STYLE EXPENSE TABLE
+        ====================================================== */}
+
+        <div className="overflow-hidden rounded-lg border border-slate-400 bg-white shadow-sm">
 
           <div className="overflow-x-auto">
 
-            <table className="w-full min-w-[1350px] text-left">
+            <table className="w-full min-w-[1550px] border-collapse text-[10px]">
 
-              <thead className="bg-slate-50/80">
+              <thead className="sticky top-0 z-20">
+                <tr className="bg-[#D9EAF7] text-slate-700">
 
-                <tr className="border-b border-slate-100">
-
-                  <TableHead>
-                    Expense
-                  </TableHead>
-
-                  <TableHead>
-                    Description
-                  </TableHead>
-
-                  <TableHead>
-                    Supplier
-                  </TableHead>
-
-                  <TableHead>
-                    Account
-                  </TableHead>
-
-                  <TableHead>
-                    Amount
-                  </TableHead>
-
-                  <TableHead>
-                    Method
-                  </TableHead>
-
-                  <TableHead>
-                    Date
-                  </TableHead>
-
-                  <TableHead>
-                    Accounting
-                  </TableHead>
-
-                  <TableHead align="right">
-                    Action
-                  </TableHead>
+                  <TableHead>#</TableHead>
+                  <TableHead>DATE</TableHead>
+                  <TableHead>EXPENSE REFERENCE</TableHead>
+                  <TableHead>DESCRIPTION</TableHead>
+                  <TableHead>SUPPLIER</TableHead>
+                  <TableHead>EXPENSE ACCOUNT</TableHead>
+                  <TableHead>PAYMENT ACCOUNT</TableHead>
+                  <TableHead>PAYMENT METHOD</TableHead>
+                  <TableHead align="right">AMOUNT</TableHead>
+                  <TableHead>STATUS</TableHead>
+                  <TableHead>JOURNAL</TableHead>
+                  <TableHead>VIEW</TableHead>
 
                 </tr>
-
               </thead>
 
+              <tbody>
 
-              <tbody className="divide-y divide-slate-100">
+                {filteredExpenses.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={12}
+                      className="border border-slate-300 px-4 py-16 text-center"
+                    >
+                      <div className="text-sm font-semibold text-slate-500">
+                        No expenses found
+                      </div>
 
-                {filteredExpenses.map(
-                  (
-                    expense
-                  ) => {
+                      <div className="mt-1 text-xs text-slate-400">
+                        Try changing or clearing the filters.
+                      </div>
 
-                    const isPosted =
-                      expense.status ===
-                      "posted";
-
-                    const isDraft =
-                      expense.status ===
-                      "draft";
-
-                    const isCancelled =
-                      expense.status ===
-                      "cancelled";
-
+                      <Link
+                        href="/expenses/add"
+                        className="mt-4 inline-flex items-center gap-1 rounded bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                      >
+                        <Plus size={13} />
+                        Record Expense
+                      </Link>
+                    </td>
+                  </tr>
+                ) : (
+                  filteredExpenses.map((expense, index) => {
+                    const isPosted = expense.status === "posted";
+                    const isDraft = expense.status === "draft";
+                    const isCancelled = expense.status === "cancelled";
 
                     return (
-
                       <tr
-                        key={
-                          expense.id
+                        key={expense.id}
+                        className={
+                          index % 2 === 0
+                            ? "bg-white hover:bg-blue-50"
+                            : "bg-slate-50 hover:bg-blue-50"
                         }
-                        className={`transition hover:bg-slate-50/70 ${
-                          isCancelled
-                            ? "bg-red-50/20"
-                            : isDraft
-                              ? "bg-amber-50/10"
-                              : ""
-                        }`}
                       >
 
-                        {/* EXPENSE */}
+                        {/* ROW NUMBER */}
+                        <td className="border border-slate-300 bg-slate-100 px-2 py-2 text-center font-semibold text-slate-500">
+                          {index + 1}
+                        </td>
 
-                        <td className="px-5 py-4">
+                        {/* DATE */}
+                        <td className="whitespace-nowrap border border-slate-300 px-2 py-2">
+                          {formatDate(expense.date)}
+                        </td>
 
+                        {/* REFERENCE */}
+                        <td className="border border-slate-300 px-2 py-2">
                           <Link
                             href={`/expenses/${expense.id}`}
-                            className="font-semibold text-indigo-600 hover:text-indigo-800"
+                            className="font-bold text-blue-700 hover:underline"
                           >
-                            {
-                              expense.expense_number
-                            }
+                            {expense.expense_number}
                           </Link>
 
-                          <p className="mt-0.5 text-xs text-slate-400">
+                          {expense.reference &&
+                            expense.reference !== expense.expense_number && (
+                              <div className="mt-0.5 text-[9px] text-slate-400">
+                                Ref: {expense.reference}
+                              </div>
+                            )}
+
+                          <div className="text-[9px] text-slate-400">
                             ID #{expense.id}
-                          </p>
-
+                          </div>
                         </td>
-
 
                         {/* DESCRIPTION */}
-
-                        <td className="max-w-[260px] px-5 py-4">
-
-                          <p className="truncate font-medium text-slate-800">
-
-                            {expense.description ||
-                              "No description"}
-
-                          </p>
-
-                          {expense.reference &&
-                            expense.reference !==
-                              expense.expense_number && (
-
-                            <p className="mt-1 truncate text-xs text-slate-400">
-                              Ref:{" "}
-                              {
-                                expense.reference
-                              }
-                            </p>
-
-                          )}
-
+                        <td
+                          className="max-w-[250px] truncate border border-slate-300 px-2 py-2"
+                          title={expense.description}
+                        >
+                          {expense.description || "—"}
                         </td>
-
 
                         {/* SUPPLIER */}
-
-                        <td className="px-5 py-4">
-
-                          {expense.supplier_detail ? (
-
-                            <div>
-
-                              <p className="font-medium text-slate-800">
-                                {
-                                  expense
-                                    .supplier_detail
-                                    .company_name
-                                }
-                              </p>
-
-                              <p className="mt-0.5 text-xs text-slate-400">
-                                {
-                                  expense
-                                    .supplier_detail
-                                    .vendor_code
-                                }
-                              </p>
-
-                            </div>
-
-                          ) : (
-
-                            <span className="text-sm text-slate-400">
-                              No supplier
-                            </span>
-
-                          )}
-
+                        <td className="border border-slate-300 px-2 py-2">
+                          {expense.supplier_detail?.company_name || "No supplier"}
                         </td>
 
+                        {/* EXPENSE ACCOUNT */}
+                        <td className="border border-slate-300 px-2 py-2">
+                          <div className="font-medium text-slate-700">
+                            {expense.expense_account_detail?.name || "—"}
+                          </div>
 
-                        {/* ACCOUNT */}
-
-                        <td className="px-5 py-4">
-
-                          {expense.expense_account_detail ? (
-
-                            <div>
-
-                              <p className="font-medium text-slate-800">
-                                {
-                                  expense
-                                    .expense_account_detail
-                                    .name
-                                }
-                              </p>
-
-                              <p className="mt-0.5 text-xs text-slate-400">
-                                {
-                                  expense
-                                    .expense_account_detail
-                                    .code
-                                }
-                              </p>
-
-                            </div>
-
-                          ) : (
-
-                            <span className="text-sm text-red-500">
-                              Account missing
-                            </span>
-
-                          )}
-
+                          <div className="text-[9px] text-slate-400">
+                            {expense.expense_account_detail?.code || ""}
+                          </div>
                         </td>
 
+                        {/* PAYMENT ACCOUNT */}
+                        <td className="border border-slate-300 px-2 py-2">
+                          <div className="font-medium text-slate-700">
+                            {expense.payment_account_detail?.name || "—"}
+                          </div>
 
-                        {/* AMOUNT */}
-
-                        <td className="px-5 py-4">
-
-                          <p
-                            className={`font-semibold ${
-                              isCancelled
-                                ? "text-slate-400 line-through"
-                                : "text-slate-900"
-                            }`}
-                          >
-                            {
-                              formatCurrency(
-                                expense.amount
-                              )
-                            }
-                          </p>
-
+                          <div className="text-[9px] text-slate-400">
+                            {expense.payment_account_detail?.code || ""}
+                          </div>
                         </td>
-
 
                         {/* PAYMENT METHOD */}
+                        <td className="border border-slate-300 px-2 py-2">
+                          {formatPaymentMethod(expense.payment_method)}
+                        </td>
 
-                        <td className="px-5 py-4">
+                        {/* AMOUNT */}
+                        <td
+                          className={`whitespace-nowrap border border-slate-300 px-2 py-2 text-right font-bold ${
+                            isCancelled
+                              ? "text-slate-400 line-through"
+                              : "text-red-600"
+                          }`}
+                        >
+                          {formatCurrency(Number(expense.amount))}
+                        </td>
 
-                          <span className="inline-flex rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
+                        {/* STATUS */}
+                        <td className="border border-slate-300 px-2 py-2">
 
-                            {
-                              formatPaymentMethod(
-                                expense.payment_method
-                              )
+                          <span
+                            className={
+                              isPosted
+                                ? "font-bold text-emerald-700"
+                                : isCancelled
+                                  ? "font-bold text-red-600"
+                                  : "font-semibold text-amber-600"
                             }
-
+                          >
+                            {formatStatus(expense.status)}
                           </span>
 
                         </td>
 
-
-                        {/* DATE */}
-
-                        <td className="px-5 py-4 text-sm text-slate-600">
-
-                          {
-                            formatDate(
-                              expense.date
-                            )
-                          }
-
-                        </td>
-
-
-                        {/* ACCOUNTING */}
-
-                        <td className="px-5 py-4">
-
-                          <div className="flex flex-col gap-1">
-
-                            <span
-                              className={`inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${
-                                isPosted
-                                  ? "bg-emerald-50 text-emerald-700"
-                                  : isCancelled
-                                    ? "bg-red-50 text-red-700"
-                                    : "bg-amber-50 text-amber-700"
-                              }`}
-                            >
-
-                              {isPosted ? (
-
-                                <CheckCircle2
-                                  size={13}
-                                />
-
-                              ) : isCancelled ? (
-
-                                <XCircle
-                                  size={13}
-                                />
-
-                              ) : (
-
-                                <Clock3
-                                  size={13}
-                                />
-
-                              )}
-
-                              {
-                                formatStatus(
-                                  expense.status
-                                )
-                              }
-
+                        {/* JOURNAL */}
+                        <td className="border border-slate-300 px-2 py-2">
+                          {expense.journal_reference || (
+                            <span className="text-slate-400">
+                              {isDraft ? "Not posted" : "—"}
                             </span>
-
-
-                            {expense.journal_reference ? (
-
-                              <span className="text-xs text-slate-400">
-                                {
-                                  expense.journal_reference
-                                }
-                              </span>
-
-                            ) : isDraft ? (
-
-                              <span className="text-xs text-amber-600">
-                                Not posted
-                              </span>
-
-                            ) : (
-
-                              <span className="text-xs text-slate-400">
-                                No journal
-                              </span>
-
-                            )}
-
-                          </div>
-
+                          )}
                         </td>
 
-
-                        {/* ACTION */}
-
-                        <td className="px-5 py-4 text-right">
-
-                          <div className="flex justify-end gap-2">
-
-                            <Link
-                              href={`/expenses/${expense.id}`}
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
-                            >
-
-                              <Eye
-                                size={14}
-                              />
-
-                              View
-
-                            </Link>
-
-
-                            {isDraft && (
-
-                              <Link
-                                href={`/expenses/${expense.id}`}
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-white px-3 py-2 text-xs font-semibold text-amber-700 transition hover:bg-amber-50"
-                              >
-
-                                <Clock3
-                                  size={14}
-                                />
-
-                                Review
-
-                              </Link>
-
-                            )}
-
-                          </div>
-
+                        {/* VIEW */}
+                        <td className="border border-slate-300 px-2 py-2 text-center">
+                          <Link
+                            href={`/expenses/${expense.id}`}
+                            className="inline-flex items-center gap-1 rounded border border-blue-300 bg-blue-50 px-2 py-1 text-[10px] font-bold text-blue-700 hover:bg-blue-100"
+                          >
+                            <Eye size={11} />
+                            View
+                          </Link>
                         </td>
 
                       </tr>
-
                     );
-                  }
+                  })
                 )}
 
               </tbody>
 
+              {/* =================================================
+                  EXCEL TOTAL ROW
+              ================================================== */}
+
+              <tfoot>
+                <tr className="bg-[#FFF2CC] font-bold">
+
+                  <td
+                    colSpan={8}
+                    className="border border-slate-400 px-2 py-2 text-right"
+                  >
+                    REGISTER TOTAL
+                  </td>
+
+                  <td className="border border-slate-400 px-2 py-2 text-right text-blue-700">
+                    {formatCurrency(stats.registerTotal)}
+                  </td>
+
+                  <td
+                    colSpan={3}
+                    className="border border-slate-400 px-2 py-2"
+                  />
+
+                </tr>
+              </tfoot>
+
             </table>
 
           </div>
+        </div>
 
-        )}
+        {/* =====================================================
+            ACCOUNTING CONTROL
+        ====================================================== */}
 
+        <div className="overflow-hidden rounded-lg border border-slate-300 bg-white shadow-sm">
 
-        {/* =================================================
-            FOOTER
-        ================================================== */}
+          <div className="border-b border-slate-300 bg-slate-100 px-3 py-2">
+            <h2 className="text-xs font-bold text-slate-800">
+              Expense Accounting Control
+            </h2>
 
-        {!loading &&
-          filteredExpenses.length > 0 && (
+            <p className="text-[10px] text-slate-500">
+              Calculations generated directly from the filtered expense records.
+            </p>
+          </div>
 
-            <div className="flex flex-col gap-3 border-t border-slate-100 px-5 py-4 text-sm text-slate-500 sm:flex-row sm:items-center sm:justify-between">
+          <div className="grid grid-cols-1 gap-px bg-slate-300 sm:grid-cols-2 lg:grid-cols-4">
 
-              <span>
+            <FormulaBox
+              title="REGISTER TOTAL"
+              formula="SUM(All Displayed Expenses)"
+              value={formatCurrency(stats.registerTotal)}
+              valueClass="text-blue-700"
+            />
 
-                Showing{" "}
+            <FormulaBox
+              title="POSTED EXPENSES"
+              formula="SUM(Posted Amount)"
+              value={formatCurrency(stats.postedAmount)}
+              valueClass="text-emerald-700"
+            />
 
-                <strong className="text-slate-700">
-                  {
-                    filteredExpenses.length
-                  }
-                </strong>
+            <FormulaBox
+              title="DRAFT EXPENSES"
+              formula="SUM(Draft Amount)"
+              value={formatCurrency(stats.draftAmount)}
+              valueClass="text-amber-600"
+            />
 
-                {" "}of{" "}
+            <FormulaBox
+              title="CANCELLED EXPENSES"
+              formula="SUM(Cancelled Amount)"
+              value={formatCurrency(stats.cancelledAmount)}
+              valueClass="text-red-600"
+            />
 
-                <strong className="text-slate-700">
-                  {
-                    expenses.length
-                  }
-                </strong>
+          </div>
+        </div>
 
-                {" "}expenses
+        {/* =====================================================
+            ACCOUNTING INFORMATION
+        ====================================================== */}
 
-              </span>
+        <div className="flex flex-wrap items-start justify-between gap-3 rounded border border-indigo-100 bg-indigo-50/60 p-4">
 
+          <div className="flex gap-3">
+            <ReceiptText
+              size={18}
+              className="mt-0.5 shrink-0 text-indigo-600"
+            />
 
-              <Link
-                href="/expenses/add"
-                className="inline-flex items-center gap-1.5 font-semibold text-indigo-600 hover:text-indigo-700"
-              >
+            <div>
+              <p className="text-sm font-semibold text-indigo-950">
+                Expense accounting control
+              </p>
 
-                Record another expense
-
-                <ChevronRight
-                  size={15}
-                />
-
-              </Link>
-
+              <p className="mt-1 max-w-3xl text-xs leading-5 text-indigo-900/70">
+                Draft expenses do not affect the accounting ledger.
+                Once posted, the system records a double-entry journal
+                that debits the selected expense account and credits
+                the cash, bank or supplier payable account.
+                Cancelled expenses remain visible for audit purposes.
+              </p>
             </div>
+          </div>
 
-          )}
+          <Link
+            href="/expenses/add"
+            className="inline-flex shrink-0 items-center gap-1 rounded bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+          >
+            <Plus size={13} />
+            Record Expense
+          </Link>
 
-      </section>
+        </div>
 
+        {/* =====================================================
+            FOOTER
+        ====================================================== */}
 
-      {/* ====================================================
-          ACCOUNTING CONTROL
-      ===================================================== */}
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] text-slate-400">
 
-      <div className="mt-6 flex gap-3 rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4">
+          <span>
+            Showing {filteredExpenses.length} of {expenses.length} expense records
+          </span>
 
-        <AlertCircle
-          size={18}
-          className="mt-0.5 shrink-0 text-indigo-600"
-        />
-
-        <div>
-
-          <p className="text-sm font-semibold text-indigo-950">
-            Expense accounting control
-          </p>
-
-          <p className="mt-1 text-sm leading-6 text-indigo-900/70">
-            Draft expenses do not affect the accounting
-            ledger. Once posted, the system records a
-            double-entry journal that debits the selected
-            expense account and credits the cash, bank or
-            supplier payable account.
-          </p>
+          <span>
+            Expense calculations are generated from ERP expense records.
+          </span>
 
         </div>
 
       </div>
-
-
-      {/* ====================================================
-          EXPENSE FLOW
-      ===================================================== */}
-
-      <section className="mt-6 rounded-[22px] border border-slate-200/90 bg-white p-5 shadow-[0_6px_20px_rgba(15,23,42,.035)]">
-
-        <div className="flex items-start gap-3">
-
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-indigo-50 text-indigo-600">
-
-            <WalletCards
-              size={19}
-            />
-
-          </span>
-
-
-          <div>
-
-            <h3 className="font-semibold text-slate-950">
-              How expenses flow through the ERP
-            </h3>
-
-            <p className="mt-1 text-sm leading-6 text-slate-500">
-              Every posted expense becomes part of the
-              company's financial records and can ultimately
-              flow into the Profit & Loss and Balance Sheet.
-            </p>
-
-          </div>
-
-        </div>
-
-
-        <div className="mt-5 grid gap-3 md:grid-cols-4">
-
-          <FlowStep
-            number="01"
-            title="Record"
-            description="Create the expense as a draft."
-          />
-
-          <FlowStep
-            number="02"
-            title="Post"
-            description="Create the double-entry journal."
-          />
-
-          <FlowStep
-            number="03"
-            title="Ledger"
-            description="Update the relevant accounts."
-          />
-
-          <FlowStep
-            number="04"
-            title="Reports"
-            description="Expense affects financial reporting."
-          />
-
-        </div>
-
-      </section>
-
     </AppShell>
   );
 }
 
-
 // ============================================================
-// SUMMARY CARD
+// FORMULA CELL
 // ============================================================
 
-function SummaryCard({
+function FormulaCell({
   label,
+  formula,
   value,
-  icon,
-  iconClass,
+  valueClass = "text-slate-800",
 }: {
   label: string;
+  formula: string;
   value: string;
-  icon: React.ReactNode;
-  iconClass: string;
+  valueClass?: string;
 }) {
-
   return (
-
-    <div className="rounded-[20px] border border-slate-200/90 bg-white p-5 shadow-[0_6px_20px_rgba(15,23,42,.035)]">
-
-      <div className="flex items-center justify-between">
-
-        <div>
-
-          <p className="text-sm font-medium text-slate-500">
-            {label}
-          </p>
-
-          <p className="mt-2 text-2xl font-bold tracking-tight text-slate-950">
-            {value}
-          </p>
-
-        </div>
-
-
-        <span
-          className={`grid h-11 w-11 place-items-center rounded-xl ${iconClass}`}
-        >
-          {icon}
-        </span>
-
+    <div className="border-r border-slate-300 px-3 py-2 last:border-r-0">
+      <div className="text-[9px] font-bold text-slate-500">
+        {label}
       </div>
 
-    </div>
+      <div className="mt-0.5 text-[9px] text-slate-400">
+        {formula}
+      </div>
 
+      <div className={`mt-1 text-sm font-black ${valueClass}`}>
+        {value}
+      </div>
+    </div>
   );
 }
 
-
 // ============================================================
-// MINI SUMMARY
+// FILTER FIELD
 // ============================================================
 
-function MiniSummary({
+function FilterField({
   label,
-  value,
-  description,
-  icon,
-  iconClass,
+  children,
 }: {
   label: string;
-  value: string;
-  description: string;
-  icon: React.ReactNode;
-  iconClass: string;
+  children: React.ReactNode;
 }) {
-
   return (
+    <div className="bg-slate-100 p-1">
+      <label className="mb-1 block px-1 text-[9px] font-bold text-slate-500">
+        {label}
+      </label>
 
-    <div className="rounded-[18px] border border-slate-200/90 bg-white p-4">
-
-      <div className="flex items-center gap-3">
-
-        <span
-          className={`grid h-9 w-9 place-items-center rounded-lg ${iconClass}`}
-        >
-          {icon}
-        </span>
-
-
-        <div>
-
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-            {label}
-          </p>
-
-          <p className="mt-0.5 font-bold text-slate-900">
-            {value}
-          </p>
-
-        </div>
-
-      </div>
-
-
-      <p className="mt-3 text-xs text-slate-500">
-        {description}
-      </p>
-
+      {children}
     </div>
-
   );
 }
-
 
 // ============================================================
 // TABLE HEAD
@@ -1796,144 +1187,45 @@ function TableHead({
   children: React.ReactNode;
   align?: "left" | "right";
 }) {
-
   return (
-
     <th
-      className={`px-5 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 ${
-        align === "right"
-          ? "text-right"
-          : "text-left"
+      className={`border border-slate-400 px-2 py-2 font-bold ${
+        align === "right" ? "text-right" : "text-left"
       }`}
     >
       {children}
     </th>
-
   );
 }
 
-
 // ============================================================
-// FILTER SELECT
-// ============================================================
-
-function FilterSelect({
-  label,
-  value,
-  onChange,
-  options,
-  displayOptions,
-}: {
-  label: string;
-  value: string;
-  onChange: (
-    value: string
-  ) => void;
-  options: string[];
-  displayOptions?: string[];
-}) {
-
-  return (
-
-    <div>
-
-      <label className="mb-2 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-        {label}
-      </label>
-
-
-      <select
-        value={value}
-        onChange={(
-          event
-        ) =>
-          onChange(
-            event.target.value
-          )
-        }
-        className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none transition focus:border-indigo-300 focus:ring-4 focus:ring-indigo-100"
-      >
-
-        {options.map(
-          (
-            option,
-            index
-          ) => (
-
-            <option
-              key={
-                option
-              }
-              value={
-                option
-              }
-            >
-
-              {
-                displayOptions
-                  ? displayOptions[
-                      index
-                    ]
-                  : option ===
-                      "All"
-                    ? `All ${label}s`
-                    : formatStatus(
-                        option
-                      )
-              }
-
-            </option>
-
-          )
-        )}
-
-      </select>
-
-    </div>
-
-  );
-}
-
-
-// ============================================================
-// FLOW STEP
+// FORMULA BOX
 // ============================================================
 
-function FlowStep({
-  number,
+function FormulaBox({
   title,
-  description,
+  formula,
+  value,
+  valueClass = "text-emerald-700",
 }: {
-  number: string;
   title: string;
-  description: string;
+  formula: string;
+  value: string;
+  valueClass?: string;
 }) {
-
   return (
-
-    <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
-
-      <div className="flex items-center gap-3">
-
-        <span className="grid h-8 w-8 place-items-center rounded-lg bg-white text-xs font-bold text-indigo-600 shadow-sm">
-
-          {number}
-
-        </span>
-
-
-        <p className="font-semibold text-slate-800">
-          {title}
-        </p>
-
+    <div className="bg-slate-50 px-4 py-3">
+      <div className="text-[9px] font-bold text-slate-500">
+        {title}
       </div>
 
+      <div className="mt-1 font-mono text-[10px] text-slate-400">
+        {formula}
+      </div>
 
-      <p className="mt-3 text-xs leading-5 text-slate-500">
-        {description}
-      </p>
-
+      <div className={`mt-1 text-sm font-black ${valueClass}`}>
+        {value}
+      </div>
     </div>
-
   );
 }
