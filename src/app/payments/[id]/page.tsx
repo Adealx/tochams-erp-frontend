@@ -313,7 +313,7 @@ export default function PaymentDetailPage() {
         </div>
 
 
-        <div className="mt-6 grid gap-4 border-t border-slate-100 pt-5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-6 grid gap-4 border-t border-slate-100 pt-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
 
           <Info
             label="Customer"
@@ -329,6 +329,13 @@ export default function PaymentDetailPage() {
             label="Payment Method"
             value={payment.payment_method}
           />
+          
+          {payment.payment_method === "Bank Transfer" && (
+            <Info
+              label="Receiving Bank"
+              value={payment.receiving_bank || "Not recorded"}
+            />
+          )}
 
           <Info
             label="Payment Date"

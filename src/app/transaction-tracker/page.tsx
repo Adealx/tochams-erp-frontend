@@ -91,7 +91,11 @@ export default function TransactionTrackerPage() {
 
       const data = await getTransactionTrackerData();
 
-      setTransactions(data);
+      // Transaction Tracker is for sales records only.
+      // Expenses are managed separately in the Expense Register.
+      setTransactions(
+        data.filter((transaction) => transaction.type === "Sale")
+      );
     } catch (error) {
       console.error("Transaction Tracker Error:", error);
       setTransactions([]);
