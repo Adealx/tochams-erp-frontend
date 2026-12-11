@@ -12,6 +12,8 @@ import {
   ReceiptText,
   CalendarDays,
   Building2,
+  Search,
+  X,
 } from "lucide-react";
 
 import AppShell from "@/components/layout/AppShell";
@@ -29,8 +31,10 @@ interface Invoice {
   status: string;
 }
 
-// Nigerian banks and digital banking institutions.
-// The list is editable and accountants can also type another bank.
+// ============================================================
+// NIGERIAN BANKS
+// ============================================================
+
 const NIGERIAN_BANKS = [
   "Access Bank",
   "Citibank Nigeria",
@@ -59,12 +63,12 @@ const NIGERIAN_BANKS = [
   "Wema Bank",
   "Zenith Bank",
 
-  // Merchant and specialist banks
+  // Merchant banks
   "FSDH Merchant Bank",
   "Rand Merchant Bank",
   "Nova Merchant Bank",
 
-  // Digital banks and microfinance banking providers
+  // Digital and microfinance banks
   "Carbon",
   "FairMoney",
   "Kuda Bank",
@@ -75,6 +79,10 @@ const NIGERIAN_BANKS = [
   "VFD Microfinance Bank",
 ];
 
+// ============================================================
+// LOCAL DATE
+// ============================================================
+
 function getLocalDate() {
   const today = new Date();
   const year = today.getFullYear();
@@ -84,12 +92,46 @@ function getLocalDate() {
   return `${year}-${month}-${day}`;
 }
 
+// ============================================================
+// MONEY FORMATTER
+// ============================================================
+
+function formatMoney(value: string | number) {
+  return Number(value || 0).toLocaleString("en-NG", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+// ============================================================
+// NORMALIZE SEARCH TEXT
+// ============================================================
+
+function normalizeSearch(value: string) {
+  return value.toLowerCase().trim();
+}
+
+function normalizeAmount(value: string) {
+  return value.replace(/[^0-9]/g, "");
+}
+
+// ============================================================
+// ADD PAYMENT PAGE
+// ============================================================
+
 export default function AddPaymentPage() {
   const router = useRouter();
+
+  // ============================================================
+  // STATES
+  // ============================================================
 
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadingInvoices, setLoadingInvoices] = useState(true);
+
+  const [invoiceSearch, setInvoiceSearch] = useState("");
+  const [invoiceDropdownOpen, setInvoiceDropdownOpen] = useState(false);
 
   const [formData, setFormData] = useState({
     invoice: "",
@@ -105,6 +147,7 @@ export default function AddPaymentPage() {
 
   useEffect(() => {
     loadInvoices();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const loadInvoices = async () => {
@@ -137,6 +180,85 @@ export default function AddPaymentPage() {
       ),
     [invoices, formData.invoice]
   );
+
+  // ============================================================
+  // INTELLIGENT INVOICE SEARCH
+  // ============================================================
+
+  const filteredInvoices = useMemo(() => {
+    const query = normalizeSearch(invoiceSearch);
+
+    if (!query) {
+      return invoices;
+    }
+
+    const normalizedQuery = normalizeAmount(query);
+
+    return invoices.filter((invoice) => {
+      const searchableText = [
+        invoice.invoice_number,
+        invoice.customer_name,
+        invoice.amount,
+        invoice.balance_due,
+        invoice.total_paid,
+        invoice.invoice_status,
+        invoice.status,
+      ]
+        .join(" ")
+        .toLowerCase();
+
+      const textMatch = searchableText.includes(query);
+
+      const numericValues = [
+        invoice.amount,
+        invoice.balance_due,
+        invoice.total_paid,
+      ].map((value) => normalizeAmount(String(value ?? "")));
+
+      const amountMatch =
+        normalizedQuery.length > 0 &&
+        numericValues.some((value) =>
+          value.includes(normalizedQuery)
+        );
+
+      return textMatch || amountMatch;
+    });
+  }, [invoices, invoiceSearch]);
+
+  // ============================================================
+  // SELECT INVOICE FROM SEARCH RESULTS
+  // ============================================================
+
+  const handleInvoiceSelect = (invoice: Invoice) => {
+    setFormData((previous) => ({
+      ...previous,
+      invoice: String(invoice.id),
+      amount_paid: "",
+    }));
+
+    setInvoiceSearch(
+      `${invoice.invoice_number} — ${invoice.customer_name} — ₦${Number(
+        invoice.balance_due
+      ).toLocaleString("en-NG")} due`
+    );
+
+    setInvoiceDropdownOpen(false);
+  };
+
+  // ============================================================
+  // CLEAR SELECTED INVOICE
+  // ============================================================
+
+  const clearInvoiceSelection = () => {
+    setFormData((previous) => ({
+      ...previous,
+      invoice: "",
+      amount_paid: "",
+    }));
+
+    setInvoiceSearch("");
+    setInvoiceDropdownOpen(true);
+  };
 
   // ============================================================
   // PAYMENT CALCULATIONS
@@ -313,44 +435,207 @@ export default function AddPaymentPage() {
           >
 
             {/* =================================================
-                INVOICE
+                INTELLIGENT INVOICE SEARCH
             ================================================== */}
 
-            <div>
-              <label className="mb-2 block text-sm font-semibold text-slate-700">
-                Invoice
+            <div className="relative">
+
+              <label
+                htmlFor="invoice-search"
+                className="mb-2 block text-sm font-semibold text-slate-700"
+              >
+                Select Invoice
               </label>
 
-              <select
-                name="invoice"
-                value={formData.invoice}
-                onChange={handleChange}
-                disabled={loadingInvoices || loading}
-                required
-                className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 transition focus:border-indigo-300 focus:ring-4 focus:ring-indigo-100 disabled:bg-slate-50"
-              >
-                <option value="">
-                  {loadingInvoices
-                    ? "Loading invoices..."
-                    : "Select Invoice"}
-                </option>
+              <div className="relative">
 
-                {invoices.map((invoice) => (
-                  <option key={invoice.id} value={invoice.id}>
-                    {invoice.invoice_number} —{" "}
-                    {invoice.customer_name} — ₦
-                    {Number(invoice.balance_due).toLocaleString()}
-                    {" due"}
-                  </option>
-                ))}
-              </select>
+                <Search
+                  size={18}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                />
+
+                <input
+                  id="invoice-search"
+                  type="text"
+                  value={invoiceSearch}
+                  onChange={(event) => {
+                    setInvoiceSearch(event.target.value);
+
+                    setFormData((previous) => ({
+                      ...previous,
+                      invoice: "",
+                      amount_paid: "",
+                    }));
+
+                    setInvoiceDropdownOpen(true);
+                  }}
+                  onFocus={() => setInvoiceDropdownOpen(true)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") {
+                      setInvoiceDropdownOpen(false);
+                    }
+                  }}
+                  placeholder={
+                    loadingInvoices
+                      ? "Loading invoices..."
+                      : "Search by invoice number, customer or amount..."
+                  }
+                  autoComplete="off"
+                  disabled={loadingInvoices || loading}
+                  role="combobox"
+                  aria-expanded={invoiceDropdownOpen}
+                  aria-controls="invoice-search-results"
+                  aria-autocomplete="list"
+                  className="h-12 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-11 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 disabled:bg-slate-50"
+                />
+
+                {invoiceSearch && (
+                  <button
+                    type="button"
+                    onClick={clearInvoiceSelection}
+                    disabled={loading}
+                    aria-label="Clear invoice search"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                  >
+                    <X size={17} />
+                  </button>
+                )}
+
+              </div>
+
+              <p className="mt-2 text-xs text-slate-500">
+                Search using an invoice number, customer name,
+                invoice amount or outstanding balance.
+              </p>
+
+              {/* SEARCH RESULTS */}
+
+              {invoiceDropdownOpen && !loadingInvoices && (
+                <div
+                  id="invoice-search-results"
+                  role="listbox"
+                  className="absolute z-50 mt-2 max-h-80 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl"
+                >
+
+                  <div className="sticky top-0 flex items-center justify-between border-b border-slate-100 bg-slate-50 px-4 py-3">
+
+                    <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Matching invoices
+                    </span>
+
+                    <span className="rounded-full bg-indigo-100 px-2 py-1 text-xs font-semibold text-indigo-700">
+                      {filteredInvoices.length} found
+                    </span>
+
+                  </div>
+
+                  {filteredInvoices.length > 0 ? (
+
+                    filteredInvoices.map((invoice) => (
+                      <button
+                        key={invoice.id}
+                        type="button"
+                        role="option"
+                        aria-selected={
+                          selectedInvoice?.id === invoice.id
+                        }
+                        onMouseDown={(event) =>
+                          event.preventDefault()
+                        }
+                        onClick={() =>
+                          handleInvoiceSelect(invoice)
+                        }
+                        className={`w-full border-b border-slate-100 px-4 py-3 text-left transition last:border-b-0 hover:bg-indigo-50 ${
+                          selectedInvoice?.id === invoice.id
+                            ? "bg-indigo-50"
+                            : "bg-white"
+                        }`}
+                      >
+
+                        <div className="flex items-start justify-between gap-3">
+
+                          <div className="min-w-0">
+
+                            <p className="truncate text-sm font-semibold text-slate-800">
+                              {invoice.invoice_number}
+                            </p>
+
+                            <p className="mt-1 truncate text-xs text-slate-500">
+                              {invoice.customer_name}
+                            </p>
+
+                            <p className="mt-2 text-xs text-slate-400">
+                              Invoice amount: ₦
+                              {formatMoney(invoice.amount)}
+                            </p>
+
+                          </div>
+
+                          <div className="shrink-0 text-right">
+
+                            <p className="text-sm font-bold text-emerald-700">
+                              ₦
+                              {formatMoney(invoice.balance_due)}
+                            </p>
+
+                            <p className="mt-1 text-[11px] font-medium text-slate-400">
+                              Outstanding
+                            </p>
+
+                          </div>
+
+                        </div>
+
+                      </button>
+                    ))
+
+                  ) : (
+
+                    <div className="px-4 py-8 text-center">
+
+                      <Search
+                        size={25}
+                        className="mx-auto mb-2 text-slate-300"
+                      />
+
+                      <p className="text-sm font-semibold text-slate-700">
+                        No matching invoices
+                      </p>
+
+                      <p className="mt-1 text-xs text-slate-500">
+                        Try another customer name, invoice number or amount.
+                      </p>
+
+                    </div>
+
+                  )}
+
+                </div>
+              )}
+
+              {/* NO OUTSTANDING INVOICES */}
 
               {!loadingInvoices && invoices.length === 0 && (
-                <p className="mt-2 flex items-center gap-2 text-xs text-amber-600">
+                <p className="mt-3 flex items-center gap-2 text-xs text-amber-600">
                   <AlertCircle size={14} />
                   There are no invoices with outstanding balances.
                 </p>
               )}
+
+              {/* SELECTED INVOICE STATUS */}
+
+              {selectedInvoice && (
+                <div className="mt-3 flex items-center gap-2 rounded-lg border border-emerald-100 bg-emerald-50 px-3 py-2">
+
+                  <span className="h-2 w-2 rounded-full bg-emerald-500" />
+
+                  <span className="text-xs font-semibold text-emerald-800">
+                    Invoice selected successfully
+                  </span>
+
+                </div>
+              )}
+
             </div>
 
             {/* =================================================
@@ -370,6 +655,7 @@ export default function AddPaymentPage() {
                     <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
                       Invoice
                     </p>
+
                     <p className="mt-1 font-semibold text-slate-800">
                       {selectedInvoice.invoice_number}
                     </p>
@@ -379,6 +665,7 @@ export default function AddPaymentPage() {
                     <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
                       Customer
                     </p>
+
                     <p className="mt-1 font-semibold text-slate-800">
                       {selectedInvoice.customer_name}
                     </p>
@@ -388,9 +675,9 @@ export default function AddPaymentPage() {
                     <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
                       Invoice Amount
                     </p>
+
                     <p className="mt-1 font-semibold text-slate-800">
-                      ₦
-                      {Number(selectedInvoice.amount).toLocaleString()}
+                      ₦{formatMoney(selectedInvoice.amount)}
                     </p>
                   </div>
 
@@ -398,11 +685,9 @@ export default function AddPaymentPage() {
                     <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
                       Outstanding
                     </p>
+
                     <p className="mt-1 font-bold text-indigo-700">
-                      ₦
-                      {Number(
-                        selectedInvoice.balance_due
-                      ).toLocaleString()}
+                      ₦{formatMoney(selectedInvoice.balance_due)}
                     </p>
                   </div>
 
@@ -415,11 +700,15 @@ export default function AddPaymentPage() {
             ================================================== */}
 
             <div>
+
               <label
                 htmlFor="payment_date"
                 className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700"
               >
-                <CalendarDays size={16} className="text-indigo-500" />
+                <CalendarDays
+                  size={16}
+                  className="text-indigo-500"
+                />
                 Payment Date
               </label>
 
@@ -437,6 +726,7 @@ export default function AddPaymentPage() {
               <p className="mt-1.5 text-xs text-slate-500">
                 Select the actual date the customer made the payment.
               </p>
+
             </div>
 
             {/* =================================================
@@ -444,6 +734,7 @@ export default function AddPaymentPage() {
             ================================================== */}
 
             <div>
+
               <label className="mb-2 block text-sm font-semibold text-slate-700">
                 Amount Paid
               </label>
@@ -496,6 +787,7 @@ export default function AddPaymentPage() {
                   Amount exceeds the outstanding invoice balance.
                 </p>
               )}
+
             </div>
 
             {/* =================================================
@@ -503,6 +795,7 @@ export default function AddPaymentPage() {
             ================================================== */}
 
             <div>
+
               <label className="mb-2 block text-sm font-semibold text-slate-700">
                 Payment Method
               </label>
@@ -519,6 +812,7 @@ export default function AddPaymentPage() {
                 <option value="POS">POS</option>
                 <option value="Cheque">Cheque</option>
               </select>
+
             </div>
 
             {/* =================================================
@@ -527,11 +821,15 @@ export default function AddPaymentPage() {
 
             {formData.payment_method === "Bank Transfer" && (
               <div>
+
                 <label
                   htmlFor="receiving_bank"
                   className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700"
                 >
-                  <Building2 size={16} className="text-indigo-500" />
+                  <Building2
+                    size={16}
+                    className="text-indigo-500"
+                  />
                   Receiving Bank
                 </label>
 
@@ -559,6 +857,7 @@ export default function AddPaymentPage() {
                   Start typing the bank name to see suggestions.
                   You can also enter another bank manually.
                 </p>
+
               </div>
             )}
 
@@ -606,10 +905,13 @@ export default function AddPaymentPage() {
               }
               className="w-full rounded-xl bg-emerald-600 px-6 py-3 font-semibold text-white transition hover:-translate-y-px hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-emerald-300"
             >
-              {loading ? "Recording Payment..." : "Record Payment"}
+              {loading
+                ? "Recording Payment..."
+                : "Record Payment"}
             </button>
 
           </form>
+
         </div>
 
         {/* =====================================================

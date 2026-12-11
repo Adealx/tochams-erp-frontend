@@ -1,10 +1,12 @@
+
 import api from "@/services/api";
 
 export type AIQueryType =
   | "daily_sales"
   | "low_stock"
   | "zero_stock"
-  | "pending_orders";
+  | "pending_orders"
+  | "inventory_overview";
 
 export interface AIQueryRequest {
   query_type: AIQueryType;
@@ -41,6 +43,15 @@ export interface InventoryData {
   count: number;
   total_matching: number;
   products: InventoryProduct[];
+}
+
+export interface InventoryOverviewData {
+  total_products: number;
+  total_physical_stock: number;
+  total_reserved_stock: number;
+  total_available_stock: number;
+  low_stock_count: number;
+  zero_stock_count: number;
 }
 
 export interface PendingOrder {
