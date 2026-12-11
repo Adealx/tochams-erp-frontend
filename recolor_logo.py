@@ -5,7 +5,7 @@ SOURCE = "public/logo/tochams-logo.png"
 OUTPUT = "public/logo/tochams-logo-deep-blue.png"
 
 # New corporate blue
-NEW_BLUE = (7, 59, 122)
+NEW_BLUE = (5, 15, 248)
 
 image = Image.open(SOURCE).convert("RGBA")
 pixels = image.load()
