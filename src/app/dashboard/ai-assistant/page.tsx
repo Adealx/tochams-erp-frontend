@@ -30,12 +30,14 @@ import {
   type AIQueryResponse,
   type DailySalesData,
   type InventoryData,
+  type InventoryOverviewData,
   type PendingOrdersData,
 } from "@/services/ai-assistant";
 
 type AssistantData =
   | DailySalesData
   | InventoryData
+  | InventoryOverviewData
   | PendingOrdersData;
 
 type ChatMessage = {
@@ -57,6 +59,12 @@ const queryOptions: {
     icon: TrendingUp,
   },
   {
+    type: "inventory_overview",
+    title: "Inventory Overview",
+    description: "Review physical, reserved and available stock across products.",
+    icon: Boxes,
+  },
+  {
     type: "low_stock",
     title: "Low Stock",
     description: "Find products that have reached their reorder level.",
@@ -65,7 +73,7 @@ const queryOptions: {
   {
     type: "zero_stock",
     title: "Out of Stock",
-    description: "Identify products with no available stock.",
+    description: "Identify products with no physical stock.",
     icon: Package,
   },
   {
@@ -83,6 +91,9 @@ const currency = (value: string | number) =>
     maximumFractionDigits: 2,
   }).format(Number(value) || 0);
 
+const numberFormat = (value: number) =>
+  new Intl.NumberFormat("en-NG").format(value);
+
 const dateTime = (value: string) => {
   const date = new Date(value);
 
@@ -96,10 +107,13 @@ const dateTime = (value: string) => {
   });
 };
 
-function getAssistantResponse(queryType: AIQueryType) {
+function getAssistantResponse(queryType: AIQueryType): string {
   switch (queryType) {
     case "daily_sales":
       return "I've retrieved today's sales report from Tochams ERP. You can review the sales figures and order breakdown below.";
+
+    case "inventory_overview":
+      return "I've retrieved the inventory overview from Tochams ERP. You can now review total products, physical stock, reserved stock, available stock and stock alerts below.";
 
     case "low_stock":
       return "I've checked the inventory and retrieved products that need attention. Review the stock levels below.";
@@ -109,6 +123,9 @@ function getAssistantResponse(queryType: AIQueryType) {
 
     case "pending_orders":
       return "I've retrieved the pending orders from Tochams ERP. You can review the order details below.";
+
+    default:
+      return "Your ERP information has been retrieved successfully.";
   }
 }
 
@@ -160,6 +177,7 @@ export default function AIAssistantPage() {
       case "sales_head":
         return [
           "daily_sales",
+          "inventory_overview",
           "low_stock",
           "zero_stock",
           "pending_orders",
@@ -169,7 +187,11 @@ export default function AIAssistantPage() {
         return ["daily_sales", "pending_orders"];
 
       case "inventory":
-        return ["low_stock", "zero_stock"];
+        return [
+          "inventory_overview",
+          "low_stock",
+          "zero_stock",
+        ];
 
       default:
         return [];
@@ -289,6 +311,11 @@ export default function AIAssistantPage() {
       ? result.data as DailySalesData
       : null;
 
+  const inventoryOverviewData =
+    result?.query_type === "inventory_overview"
+      ? result.data as InventoryOverviewData
+      : null;
+
   const inventoryData =
     result?.query_type === "low_stock" ||
     result?.query_type === "zero_stock"
@@ -305,6 +332,16 @@ export default function AIAssistantPage() {
       label: "How much did we sell today?",
       query: "How much did we sell today?",
       type: "daily_sales" as AIQueryType,
+    },
+    {
+      label: "Give me an inventory overview",
+      query: "Give me an inventory overview",
+      type: "inventory_overview" as AIQueryType,
+    },
+    {
+      label: "How much stock is available?",
+      query: "How much stock is available?",
+      type: "inventory_overview" as AIQueryType,
     },
     {
       label: "Which products are running low?",
@@ -348,10 +385,12 @@ export default function AIAssistantPage() {
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6">
           <div className="flex items-center gap-3">
             <AlertTriangle className="text-amber-600" />
+
             <div>
               <h2 className="font-semibold text-slate-900">
                 Access restricted
               </h2>
+
               <p className="mt-1 text-sm text-slate-600">
                 Your account does not currently have permission
                 to use the AI Assistant.
@@ -410,6 +449,7 @@ export default function AIAssistantPage() {
               <h2 className="font-bold text-slate-900">
                 Chat with Tochams AI
               </h2>
+
               <p className="text-xs text-slate-500">
                 Your ERP operations assistant
               </p>
@@ -503,9 +543,9 @@ export default function AIAssistantPage() {
               </p>
 
               <div className="flex flex-wrap gap-2">
-                {suggestions.map((item) => (
+                {suggestions.map((item, index) => (
                   <button
-                    key={item.type}
+                    key={`${item.type}-${index}`}
                     type="button"
                     onClick={() => askQuestion(item.query)}
                     disabled={isBusy}
@@ -564,12 +604,13 @@ export default function AIAssistantPage() {
             <h2 className="text-lg font-bold text-slate-900">
               Operational intelligence
             </h2>
+
             <p className="mt-1 text-sm text-slate-500">
               Run a report directly without using the chat.
             </p>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {availableOptions.map((option) => {
               const Icon = option.icon;
               const isLoading = activeQuery === option.type;
@@ -661,6 +702,7 @@ export default function AIAssistantPage() {
                     size={19}
                     className="text-emerald-600"
                   />
+
                   <h2 className="text-lg font-bold text-slate-900">
                     Analysis results
                   </h2>
@@ -681,6 +723,72 @@ export default function AIAssistantPage() {
                 Refresh
               </button>
             </div>
+
+            {/* INVENTORY OVERVIEW */}
+            {inventoryOverviewData && (
+              <div className="space-y-4">
+                <div>
+                  <h3 className="font-semibold text-slate-900">
+                    Inventory overview
+                  </h3>
+
+                  <p className="mt-1 text-xs text-slate-500">
+                    Current stock position across active products.
+                  </p>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  <MetricCard
+                    label="Active Products"
+                    value={numberFormat(inventoryOverviewData.total_products)}
+                    icon={Package}
+                  />
+
+                  <MetricCard
+                    label="Physical Stock"
+                    value={numberFormat(inventoryOverviewData.total_physical_stock)}
+                    icon={Boxes}
+                  />
+
+                  <MetricCard
+                    label="Reserved Stock"
+                    value={numberFormat(inventoryOverviewData.total_reserved_stock)}
+                    icon={ShoppingCart}
+                  />
+
+                  <MetricCard
+                    label="Available Stock"
+                    value={numberFormat(inventoryOverviewData.total_available_stock)}
+                    icon={CheckCircle2}
+                  />
+
+                  <MetricCard
+                    label="Low Stock Products"
+                    value={numberFormat(inventoryOverviewData.low_stock_count)}
+                    icon={AlertTriangle}
+                  />
+
+                  <MetricCard
+                    label="Zero Stock Products"
+                    value={numberFormat(inventoryOverviewData.zero_stock_count)}
+                    icon={Activity}
+                  />
+                </div>
+
+                <div className="rounded-xl border border-blue-100 bg-blue-50 p-4">
+                  <p className="text-sm font-semibold text-blue-900">
+                    Understanding your stock position
+                  </p>
+
+                  <p className="mt-1 text-sm leading-6 text-blue-800">
+                    Physical stock represents the stock currently recorded
+                    against products. Reserved stock represents quantities
+                    allocated to active reservations. Available stock is the
+                    physical stock remaining after active reservations.
+                  </p>
+                </div>
+              </div>
+            )}
 
             {/* DAILY SALES */}
             {dailyData && (
@@ -758,7 +866,7 @@ export default function AIAssistantPage() {
               </div>
             )}
 
-            {/* INVENTORY */}
+            {/* LOW STOCK AND ZERO STOCK */}
             {inventoryData && (
               <div className="space-y-4">
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -778,7 +886,9 @@ export default function AIAssistantPage() {
                 <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
                   <div className="border-b border-slate-100 px-5 py-4">
                     <h3 className="font-semibold text-slate-900">
-                      Inventory report
+                      {result.query_type === "low_stock"
+                        ? "Low stock report"
+                        : "Out of stock report"}
                     </h3>
                   </div>
 
